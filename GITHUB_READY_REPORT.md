@@ -2,7 +2,7 @@
 
 **仓库**：OpenNPU（upstream `https://github.com/zhtqq325/OpenNPU`）
 **分支**：`isa-v0.2`（基于 `github-ready` = `f7da51e`；`main` 保持 `992b9c2` 未动）
-**日期**：2027-01-01 · **gate**：`--strict --require-prototypes` → `PASS（0 FAIL；WARN 仅为体积项，见第 7 节）`
+**日期**：2027-01-01 · **gate**：`--strict --require-prototypes` → `PASS=29 WARN=1 FAIL=0 SKIP=0`（唯一 WARN 为体积项，见第 7 节）
 **发布授权**：用户已授权把本分支推送到 `origin`（仅 `isa-v0.2`，不推 `main`、不 force）。
 **边界**：v0.2 是原型级增量；未做综合/时序、未上板。所有数字均可用第 5 节命令复现。
 
@@ -19,7 +19,7 @@
 | v0.1 RTL | `lint` PASS，`make test` 10/10 case |
 | v0.2 RTL | `lint` PASS，`make test` **12/12 case**，`gemm_8x8x8` = **522 cycles** |
 | v0.2 RTL 跑 v0.2 编译器向量 | **8/8** 逐 word 与 `expect.hex` 一致 |
-| v0.1 gate | `--strict --require-prototypes` → `PASS（0 FAIL；WARN 仅为体积项，见第 7 节）`（详见第 6 节） |
+| v0.1 gate | `--strict --require-prototypes` → `PASS=29 WARN=1 FAIL=0 SKIP=0`（唯一 WARN 为体积项，见第 7 节）（详见第 6 节） |
 | v0.2 gate 覆盖 | **无**：gate 只检查 `isa_v01_*`，对 v0.2 不校验、不跑测试，见 6.2 |
 | 冻结目录 | `rtl/`、`rtl_160m/`、`benchmarks/receipts/`、`release/`、`runtime/`、`python/` 零改动 |
 | 交付物 | 本报告、`V0.2_RELEASE_NOTES.md`、`github_ready.bundle`、`github_ready.zip` |
@@ -80,7 +80,7 @@ $ git rev-list --left-right --count origin/main...isa-v0.2
 
 | 命令 | 结果 |
 | :--- | :--- |
-| `prepublish_gate.sh . --strict --require-prototypes` | `PASS（0 FAIL；WARN 仅为体积项，见第 7 节）` |
+| `prepublish_gate.sh . --strict --require-prototypes` | `PASS=29 WARN=1 FAIL=0 SKIP=0`（唯一 WARN 为体积项，见第 7 节） |
 | `make -C isa_v01_rtl lint` | PASS（0 warning） |
 | `make -C isa_v01_rtl test` | `10 case(s), 0 failure(s)` |
 | `./isa_v01_rtl/build/obj_dir/isa_v01_sim isa_v01_compiler/vectors` | `8 case(s), 0 failure(s)` |

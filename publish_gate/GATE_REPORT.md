@@ -5,7 +5,7 @@
 | Field | Value |
 | :--- | :--- |
 | Target root | `/workspace/OpenNPU-5m7cmvc3` |
-| Generated | `2026-12-31 20:00:35 +0800` |
+| Generated | `2027-01-01 00:47:40 +0800` |
 | Gate version | `1.0.0` |
 | Strict mode | yes (community warnings are failures) |
 | Prototype requirement | required |
@@ -15,8 +15,8 @@
 
 | Status | Count | Meaning |
 | :--- | ---: | :--- |
-| PASS | 28 | Check executed and matched expectations. |
-| WARN | 2 | Not blocking, but review before publishing. |
+| PASS | 29 | Check executed and matched expectations. |
+| WARN | 1 | Not blocking, but review before publishing. |
 | FAIL | 0 | Blocking; exit code is 1. |
 | SKIP | 0 | Not executed; **not** a pass. |
 
@@ -35,7 +35,7 @@
 - **PASS** `component-licenses` — Found 1 component license file(s).
   - Evidence: `LICENSES/GPL-2.0-only.txt → GPL-2.0`
 - **PASS** `agpl-scan` — No AGPL license text or AGPL SPDX headers detected.
-  - Evidence: `scanned 685 files (excluding .git and publish_gate/)`
+  - Evidence: `scanned 877 files (excluding .git and publish_gate/)`
 - **PASS** `agpl-documentation` — AGPL-3.0 is documented as external-evaluation-only and not redistributed; no AGPL code or SPDX headers were found.
   - Evidence: `file=docs/third_party_licenses.md`
   - Evidence: `policy markers present: no committed third-party weights; external-evaluation-only policy; never redistributed; zero AGPL code; YOLOv8n marked external-only`
@@ -55,7 +55,7 @@
 ### Sensitive information
 
 - **PASS** `secret-scan` — No API keys, tokens, private keys, .env files, or personal paths matched.
-  - Evidence: `622 text files scanned`
+  - Evidence: `808 text files scanned`
   - Evidence: `.git/ and publish_gate/ excluded; binary files skipped`
 
 ### Large files & build artifacts
@@ -64,7 +64,7 @@
   - Evidence: `18.77 MiB — fpga/zcu102/fixtures/smoke_high_ddr_stitch/image.bin (tracked)`
   - Fix: Review whether these files belong in Git. GitHub warns above 50 MiB and rejects above 100 MiB. Prefer release/Hugging Face assets or documented Git LFS; note that LFS adds clone cost and quotas.
 - **PASS** `artifact-scan` — No tracked build artifacts found.
-  - Evidence: `30 ignored build artifact(s) present in the working tree (not publishable)`
+  - Evidence: `60 ignored build artifact(s) present in the working tree (not publishable)`
 - **PASS** `gitignore-coverage` — .gitignore covers the required generic build/secret patterns.
   - Evidence: `file=.gitignore`
   - Evidence: `83 rule(s) checked`
@@ -96,9 +96,9 @@
   - Evidence: `verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts --Mdir /workspace/OpenNPU-5m7cmvc3/isa_v01_rtl/build/obj_dir rtl/isa_v01_pkg.sv rtl/isa_v01_attn.sv rtl/isa_v01_desc_table.sv rtl/isa_v01_frontend.sv rtl/isa_v01_gemm.sv rtl/isa_v01_mem.sv rtl/isa_v01_pkt_queue.sv rtl/isa_v01`
   - Evidence: `- V e r i l a t i o n   R e p o r t: Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
   - Evidence: `- Verilator: Built from 0.423 MB sources in 11 modules, into 0.134 MB in 6 C++ files needing 0.000 MB`
-  - Evidence: `- Verilator: Walltime 0.040 s (elab=0.007, cvt=0.017, bld=0.000); cpu 0.033 s on 1 threads; alloced 11.914 MB`
+  - Evidence: `- Verilator: Walltime 0.040 s (elab=0.007, cvt=0.017, bld=0.000); cpu 0.033 s on 1 threads; alloced 11.918 MB`
 - **PASS** `isa_v01_rtl-test` — make test passed.
-  - Evidence: `$ make test (cwd=isa_v01_rtl, exit=0, 0.9s)`
+  - Evidence: `$ make test (cwd=isa_v01_rtl, exit=0, 1.0s)`
   - Evidence: `[ RUN  ] accum_4x4x4`
   - Evidence: `[PASS ] accum_4x4x4  cycles=332`
   - Evidence: `[ RUN  ] attn_decode_d8_s8`
@@ -125,22 +125,21 @@
   - Evidence: `[PASS ] oob_desc  cycles=5`
   - Evidence: `... (+1 more)`
 - **PASS** `isa_v01_compiler` — Python tests passed via pytest.
-  - Evidence: `$ python -m pytest -q (runner=pytest, cwd=isa_v01_compiler, exit=0, 2.1s)`
+  - Evidence: `$ python -m pytest -q (runner=pytest, cwd=isa_v01_compiler, exit=0, 2.0s)`
   - Evidence: `test files: 4`
   - Evidence: `.............................................................. [ 78%]`
   - Evidence: `.................                                                [100%]`
-  - Evidence: `79 passed, 18 subtests passed in 1.22s`
+  - Evidence: `79 passed, 18 subtests passed in 1.07s`
 
 ### Git hygiene
 
-- **PASS** `branch-remote` — Current branch: github-ready; 2 remote line(s) configured (report only).
-  - Evidence: `branch=github-ready`
+- **PASS** `branch-remote` — Current branch: isa-v0.2; 2 remote line(s) configured (report only).
+  - Evidence: `branch=isa-v0.2`
   - Evidence: `origin	https://github.com/zhtqq325/OpenNPU.git (fetch)`
   - Evidence: `origin	https://github.com/zhtqq325/OpenNPU.git (push)`
   - Fix: Verify the remote points at your fork, not the upstream project. The gate never pushes; detached HEAD should be resolved onto a branch.
-- **WARN** `worktree-status` — Working tree has 1 uncommitted or untracked path(s).
-  - Evidence: ` M publish_gate/GATE_REPORT.md`
-  - Fix: Commit intentional changes before publishing. Untracked files will not be in the published commit.
+- **PASS** `worktree-status` — Working tree is clean.
+  - Evidence: `git status --porcelain → (empty)`
 - **PASS** `diff-check` — git diff --check found no whitespace errors.
   - Evidence: `exit=0`
 - **PASS** `diff-check-staged` — git diff --cached --check found no whitespace errors.
@@ -159,7 +158,7 @@
 
 | Tool | Version / state |
 | :--- | :--- |
-| python | `3.11.18 (/home/trae/toolchain/py311/venv/bin/python)` |
+| python | `3.11.18 (/tmp/venv-v02/bin/python)` |
 | platform | `linux` |
 | git | `git version 2.47.3` |
 | make | `GNU Make 4.4.1` |
