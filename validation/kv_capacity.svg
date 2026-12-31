@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+<rect width="900" height="520" fill="#ffffff"/>
+<text x="20.0" y="30.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" text-anchor="start" fill="#111" font-weight="bold">KV 常驻容量（GiB，log）vs 上下文长度；batch=1 与 8</text>
+<text x="20.0" y="50.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" fill="#555" font-weight="normal">MHA 32 KV heads 与 GQA 8 KV heads；b1 画 int8/fp16 两档，b8 只画 int8；虚线为板卡内存上限</text>
+<line x1="88.0" y1="458.0" x2="88.0" y2="80.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="88.0" y="476.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#666" font-weight="normal">512</text>
+<line x1="189.2" y1="458.0" x2="189.2" y2="80.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="189.2" y="476.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#666" font-weight="normal">1k</text>
+<line x1="290.3" y1="458.0" x2="290.3" y2="80.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="290.3" y="476.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#666" font-weight="normal">2k</text>
+<line x1="391.5" y1="458.0" x2="391.5" y2="80.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="391.5" y="476.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#666" font-weight="normal">4k</text>
+<line x1="492.7" y1="458.0" x2="492.7" y2="80.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="492.7" y="476.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#666" font-weight="normal">8k</text>
+<line x1="593.8" y1="458.0" x2="593.8" y2="80.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="593.8" y="476.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#666" font-weight="normal">16k</text>
+<line x1="695.0" y1="458.0" x2="695.0" y2="80.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="695.0" y="476.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#666" font-weight="normal">32k</text>
+<line x1="88.0" y1="458.0" x2="695.0" y2="458.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="80.0" y="462.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="end" fill="#666" font-weight="normal">0.01</text>
+<line x1="88.0" y1="372.3" x2="695.0" y2="372.3" stroke="#e5e7eb" stroke-width="1"/>
+<text x="80.0" y="376.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="end" fill="#666" font-weight="normal">0.1</text>
+<line x1="88.0" y1="286.5" x2="695.0" y2="286.5" stroke="#e5e7eb" stroke-width="1"/>
+<text x="80.0" y="290.5" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="end" fill="#666" font-weight="normal">1</text>
+<line x1="88.0" y1="200.8" x2="695.0" y2="200.8" stroke="#e5e7eb" stroke-width="1"/>
+<text x="80.0" y="204.8" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="end" fill="#666" font-weight="normal">10</text>
+<line x1="88.0" y1="115.0" x2="695.0" y2="115.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="80.0" y="119.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="end" fill="#666" font-weight="normal">100</text>
+<line x1="88.0" y1="458.0" x2="695.0" y2="458.0" stroke="#111" stroke-width="1.2"/>
+<line x1="88.0" y1="458.0" x2="88.0" y2="80.0" stroke="#111" stroke-width="1.2"/>
+<text x="391.5" y="496.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" fill="#111" font-weight="normal">上下文长度 seq</text>
+<text x="22.0" y="269.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" fill="#111" font-weight="normal" transform="rotate(-90.0 22.0 269.0)">KV 容量 (GiB, log)</text>
+<line x1="88.0" y1="234.9" x2="695.0" y2="234.9" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="96.0" y="228.9" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#dc2626" font-weight="normal">ZCU102 4 GiB</text>
+<line x1="88.0" y1="123.3" x2="695.0" y2="123.3" stroke="#2563eb" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="96.0" y="117.3" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#2563eb" font-weight="normal">HBM 80 GiB</text>
+<polyline points="88.0,363.9 189.2,338.1 290.3,312.3 391.5,286.5 492.7,260.7 593.8,234.9 695.0,209.1" fill="none" stroke="#111" stroke-width="2.0"/>
+<polyline points="88.0,338.1 189.2,312.3 290.3,286.5 391.5,260.7 492.7,234.9 593.8,209.1 695.0,183.3" fill="none" stroke="#111" stroke-width="2.0" stroke-dasharray="5 4"/>
+<polyline points="88.0,415.6 189.2,389.8 290.3,363.9 391.5,338.1 492.7,312.3 593.8,286.5 695.0,260.7" fill="none" stroke="#16a34a" stroke-width="2.0"/>
+<polyline points="88.0,389.8 189.2,363.9 290.3,338.1 391.5,312.3 492.7,286.5 593.8,260.7 695.0,234.9" fill="none" stroke="#16a34a" stroke-width="2.0" stroke-dasharray="5 4"/>
+<polyline points="88.0,286.5 189.2,260.7 290.3,234.9 391.5,209.1 492.7,183.3 593.8,157.4 695.0,131.6" fill="none" stroke="#9333ea" stroke-width="2.0"/>
+<polyline points="88.0,338.1 189.2,312.3 290.3,286.5 391.5,260.7 492.7,234.9 593.8,209.1 695.0,183.3" fill="none" stroke="#f59e0b" stroke-width="2.0"/>
+<line x1="711.0" y1="88.0" x2="737.0" y2="88.0" stroke="#111" stroke-width="2.4"/>
+<text x="743.0" y="92.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#222" font-weight="normal">MHA kv8 b1</text>
+<line x1="711.0" y1="107.0" x2="737.0" y2="107.0" stroke="#111" stroke-width="2.4" stroke-dasharray="5 4"/>
+<text x="743.0" y="111.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#222" font-weight="normal">MHA fp16 b1</text>
+<line x1="711.0" y1="126.0" x2="737.0" y2="126.0" stroke="#16a34a" stroke-width="2.4"/>
+<text x="743.0" y="130.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#222" font-weight="normal">GQA8 kv8 b1</text>
+<line x1="711.0" y1="145.0" x2="737.0" y2="145.0" stroke="#16a34a" stroke-width="2.4" stroke-dasharray="5 4"/>
+<text x="743.0" y="149.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#222" font-weight="normal">GQA8 fp16 b1</text>
+<line x1="711.0" y1="164.0" x2="737.0" y2="164.0" stroke="#9333ea" stroke-width="2.4"/>
+<text x="743.0" y="168.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#222" font-weight="normal">MHA kv8 b8</text>
+<line x1="711.0" y1="183.0" x2="737.0" y2="183.0" stroke="#f59e0b" stroke-width="2.4"/>
+<text x="743.0" y="187.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#222" font-weight="normal">GQA8 kv8 b8</text>
+<text x="711.0" y="212.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#dc2626" font-weight="normal">权重 6.74 GB 未计</text>
+<text x="711.0" y="228.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#dc2626" font-weight="normal">且已 &gt; 4 GiB</text>
+</svg>

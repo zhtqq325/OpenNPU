@@ -1,0 +1,2 @@
+desc[0] base_a=0 base_b=2048 base_c=4096 m=1 n=8 k=8 stride_a=8 stride_b=8 stride_c=32
+pkt[0] opcode=0x01 flags=0x00 desc=0 dep=0x0000 token=1

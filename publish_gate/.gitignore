@@ -1,0 +1,4 @@
+# Generated gate artifacts (the report is regenerated on every run).
+publish_gate.zip
+__pycache__/
+*.pyc

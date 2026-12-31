@@ -1,0 +1,658 @@
+{
+  "isa": "OpenNPU custom ISA v0.1 slice (GEMM + decode-ATTN macro prototype)",
+  "version": "0.1",
+  "status": "prototype: single tile GEMM, single-query fused decode attention",
+  "source_of_truth": "rtl/isa_v01_pkg.sv (+ rtl/luts/isa_v01_exp_lut.svh); this file is validated against it by scripts/check_spec.py",
+  "geometry": {
+    "addr_w": {
+      "value": 16,
+      "rtl": "ADDR_W"
+    },
+    "mem_bytes": {
+      "value": 65536,
+      "rtl": "MEM_BYTES"
+    },
+    "data_w": {
+      "value": 32,
+      "rtl": "DATA_W"
+    },
+    "packet_bytes": {
+      "value": 64,
+      "rtl": "PKT_BYTES"
+    },
+    "packet_bits": {
+      "value": 512,
+      "rtl": "PKT_W"
+    },
+    "descriptor_bits": {
+      "value": 128,
+      "rtl": "DESC_W"
+    },
+    "token_bits": {
+      "value": 16,
+      "rtl": "TOK_W"
+    },
+    "descriptor_depth": {
+      "value": 16,
+      "rtl": "DESC_DEPTH"
+    },
+    "descriptor_index_bits": {
+      "value": 4,
+      "rtl": "DESC_IDX_W"
+    },
+    "packet_queue_depth": {
+      "value": 8,
+      "rtl": "PKT_DEPTH"
+    },
+    "packet_queue_count_bits": {
+      "value": 4,
+      "rtl": "PKT_CNT_W"
+    },
+    "gemm_tile_m": {
+      "value": 8,
+      "rtl": "TILE_M"
+    },
+    "gemm_tile_n": {
+      "value": 8,
+      "rtl": "TILE_N"
+    },
+    "gemm_tile_k": {
+      "value": 8,
+      "rtl": "TILE_K"
+    },
+    "attn_d_max": {
+      "value": 16,
+      "rtl": "ATTN_D_MAX"
+    },
+    "attn_s_max": {
+      "value": 16,
+      "rtl": "ATTN_S_MAX"
+    }
+  },
+  "opcodes": [
+    {
+      "name": "NOP",
+      "value": 0,
+      "rtl": "OP_NOP",
+      "description": "no operation, packet is consumed"
+    },
+    {
+      "name": "GEMM",
+      "value": 1,
+      "rtl": "OP_GEMM",
+      "description": "tile GEMM (also GEMV with M=1 or N=1)"
+    },
+    {
+      "name": "ATTN",
+      "value": 2,
+      "rtl": "OP_ATTN",
+      "description": "fused single-query decode attention"
+    }
+  ],
+  "packet": {
+    "bytes": 64,
+    "encoding": "little-endian; bit 0 is the LSB of byte 0",
+    "fields": [
+      {
+        "name": "opcode",
+        "lsb": 0,
+        "msb": 7,
+        "width": 8,
+        "rtl_lsb": "PKT_OPCODE_LSB",
+        "description": "macro opcode"
+      },
+      {
+        "name": "flags",
+        "lsb": 8,
+        "msb": 15,
+        "width": 8,
+        "rtl_lsb": "PKT_FLAGS_LSB",
+        "description": "bit0 = ACCUM (GEMM: C += A*B); bits 7:1 reserved"
+      },
+      {
+        "name": "desc_idx",
+        "lsb": 16,
+        "msb": 23,
+        "width": 8,
+        "rtl_lsb": "PKT_DESC_IDX_LSB",
+        "description": "descriptor table index, must be < descriptor_depth"
+      },
+      {
+        "name": "dep_mask",
+        "lsb": 24,
+        "msb": 39,
+        "width": 16,
+        "rtl_lsb": "PKT_DEP_MASK_LSB",
+        "description": "bitmap: bit t = wait for completion token t"
+      },
+      {
+        "name": "comp_token",
+        "lsb": 40,
+        "msb": 55,
+        "width": 16,
+        "rtl_lsb": "PKT_COMP_TOKEN_LSB",
+        "description": "completion token published when the macro retires"
+      },
+      {
+        "name": "imm0",
+        "lsb": 56,
+        "msb": 63,
+        "width": 8,
+        "rtl_lsb": "PKT_IMM0_LSB",
+        "description": "reserved immediate"
+      },
+      {
+        "name": "imm1",
+        "lsb": 64,
+        "msb": 127,
+        "width": 64,
+        "rtl_lsb": "PKT_IMM1_LSB",
+        "description": "reserved immediate"
+      },
+      {
+        "name": "reserved",
+        "lsb": 128,
+        "msb": 511,
+        "width": 384,
+        "rtl_lsb": null,
+        "description": "must be zero"
+      }
+    ],
+    "flags": [
+      {
+        "name": "ACCUM",
+        "bit": 0,
+        "description": "GEMM only: accumulate into C instead of overwriting"
+      }
+    ]
+  },
+  "descriptor": {
+    "bits": 128,
+    "kind_note": "bits[123] selects the layout; opcode and kind must agree or the packet faults with ERR_DESC_KIND",
+    "common_fields": [
+      {
+        "name": "dtype",
+        "lsb": 120,
+        "msb": 121,
+        "width": 2,
+        "rtl_lsb": "DESC_DTYPE_LSB",
+        "description": "0 = int8 input / int32 accumulate"
+      },
+      {
+        "name": "valid",
+        "lsb": 122,
+        "msb": 122,
+        "width": 1,
+        "rtl_lsb": "DESC_VALID_LSB",
+        "description": "must be 1"
+      },
+      {
+        "name": "kind",
+        "lsb": 123,
+        "msb": 123,
+        "width": 1,
+        "rtl_lsb": "DESC_KIND_LSB",
+        "description": "0 = GEMM, 1 = ATTN"
+      },
+      {
+        "name": "stage",
+        "lsb": 124,
+        "msb": 125,
+        "width": 2,
+        "rtl_lsb": "DESC_STAGE_LSB",
+        "description": "0 = fused; other values fault with ERR_STAGE"
+      }
+    ],
+    "kinds": [
+      {
+        "name": "GEMM",
+        "value": 0,
+        "rtl": "DESC_KIND_GEMM"
+      },
+      {
+        "name": "ATTN",
+        "value": 1,
+        "rtl": "DESC_KIND_ATTN"
+      }
+    ],
+    "gemm_fields": [
+      {
+        "name": "base_a",
+        "lsb": 0,
+        "msb": 15,
+        "width": 16,
+        "rtl_lsb": "DESC_BASE_A_LSB",
+        "description": "A base byte address"
+      },
+      {
+        "name": "base_b",
+        "lsb": 16,
+        "msb": 31,
+        "width": 16,
+        "rtl_lsb": "DESC_BASE_B_LSB",
+        "description": "B base byte address"
+      },
+      {
+        "name": "base_c",
+        "lsb": 32,
+        "msb": 47,
+        "width": 16,
+        "rtl_lsb": "DESC_BASE_C_LSB",
+        "description": "C base byte address"
+      },
+      {
+        "name": "m",
+        "lsb": 48,
+        "msb": 55,
+        "width": 8,
+        "rtl_lsb": "DESC_M_LSB",
+        "description": "rows of A / C"
+      },
+      {
+        "name": "n",
+        "lsb": 56,
+        "msb": 63,
+        "width": 8,
+        "rtl_lsb": "DESC_N_LSB",
+        "description": "cols of B / C"
+      },
+      {
+        "name": "k",
+        "lsb": 64,
+        "msb": 71,
+        "width": 8,
+        "rtl_lsb": "DESC_K_LSB",
+        "description": "inner dimension"
+      },
+      {
+        "name": "stride_a",
+        "lsb": 72,
+        "msb": 87,
+        "width": 16,
+        "rtl_lsb": "DESC_STRIDE_A_LSB",
+        "description": "byte stride between A rows"
+      },
+      {
+        "name": "stride_b",
+        "lsb": 88,
+        "msb": 103,
+        "width": 16,
+        "rtl_lsb": "DESC_STRIDE_B_LSB",
+        "description": "byte stride between B rows"
+      },
+      {
+        "name": "stride_c",
+        "lsb": 104,
+        "msb": 119,
+        "width": 16,
+        "rtl_lsb": "DESC_STRIDE_C_LSB",
+        "description": "byte stride between C rows"
+      }
+    ],
+    "attn_fields": [
+      {
+        "name": "base_q",
+        "lsb": 0,
+        "msb": 15,
+        "width": 16,
+        "rtl_lsb": "DESC_ATTN_BASE_Q_LSB",
+        "description": "Q base (1 x D int8)"
+      },
+      {
+        "name": "base_k",
+        "lsb": 16,
+        "msb": 31,
+        "width": 16,
+        "rtl_lsb": "DESC_ATTN_BASE_K_LSB",
+        "description": "K base (S x D int8)"
+      },
+      {
+        "name": "base_v",
+        "lsb": 32,
+        "msb": 47,
+        "width": 16,
+        "rtl_lsb": "DESC_ATTN_BASE_V_LSB",
+        "description": "V base (S x D int8)"
+      },
+      {
+        "name": "base_o",
+        "lsb": 48,
+        "msb": 63,
+        "width": 16,
+        "rtl_lsb": "DESC_ATTN_BASE_O_LSB",
+        "description": "O base (1 x D int32)"
+      },
+      {
+        "name": "d",
+        "lsb": 64,
+        "msb": 71,
+        "width": 8,
+        "rtl_lsb": "DESC_ATTN_D_LSB",
+        "description": "head dimension 1..16"
+      },
+      {
+        "name": "s",
+        "lsb": 72,
+        "msb": 79,
+        "width": 8,
+        "rtl_lsb": "DESC_ATTN_S_LSB",
+        "description": "key/value length 1..16"
+      },
+      {
+        "name": "stride_k",
+        "lsb": 80,
+        "msb": 95,
+        "width": 16,
+        "rtl_lsb": "DESC_ATTN_STRIDE_K_LSB",
+        "description": "byte stride between K rows"
+      },
+      {
+        "name": "stride_v",
+        "lsb": 96,
+        "msb": 111,
+        "width": 16,
+        "rtl_lsb": "DESC_ATTN_STRIDE_V_LSB",
+        "description": "byte stride between V rows"
+      },
+      {
+        "name": "reserved",
+        "lsb": 112,
+        "msb": 119,
+        "width": 8,
+        "rtl_lsb": "DESC_ATTN_RESERVED_LSB",
+        "description": "must be zero"
+      }
+    ],
+    "gemm_addressing": [
+      "A[i][k] = MEM[base_a + i*stride_a + k]",
+      "B[k][j] = MEM[base_b + k*stride_b + j]",
+      "C[i][j] = MEM[base_c + i*stride_c + 4*j]  (int32 word)"
+    ],
+    "attn_addressing": [
+      "Q[d]     = MEM[base_q + d]",
+      "K[s][d]  = MEM[base_k + s*stride_k + d]",
+      "V[s][d]  = MEM[base_v + s*stride_v + d]",
+      "O[d]     = MEM[base_o + 4*d]  (int32 word)"
+    ]
+  },
+  "error_codes": [
+    {
+      "name": "NONE",
+      "value": 0,
+      "rtl": "ERR_NONE"
+    },
+    {
+      "name": "OPCODE",
+      "value": 1,
+      "rtl": "ERR_OPCODE",
+      "description": "opcode is not NOP/GEMM/ATTN"
+    },
+    {
+      "name": "DESC_INDEX",
+      "value": 2,
+      "rtl": "ERR_DESC_INDEX",
+      "description": "desc_idx >= descriptor_depth"
+    },
+    {
+      "name": "DESC_INVALID",
+      "value": 3,
+      "rtl": "ERR_DESC_INVALID",
+      "description": "descriptor valid bit clear"
+    },
+    {
+      "name": "DTYPE",
+      "value": 4,
+      "rtl": "ERR_DTYPE",
+      "description": "unsupported dtype"
+    },
+    {
+      "name": "DIMS",
+      "value": 5,
+      "rtl": "ERR_DIMS",
+      "description": "M/N/K or D/S zero or above the macro limit"
+    },
+    {
+      "name": "DESC_OOB",
+      "value": 6,
+      "rtl": "ERR_DESC_OOB",
+      "description": "base + extent past MEM_BYTES"
+    },
+    {
+      "name": "TOKEN",
+      "value": 7,
+      "rtl": "ERR_TOKEN",
+      "description": "comp_token outside the scoreboard"
+    },
+    {
+      "name": "DESC_KIND",
+      "value": 8,
+      "rtl": "ERR_DESC_KIND",
+      "description": "descriptor kind does not match the opcode"
+    },
+    {
+      "name": "STAGE",
+      "value": 9,
+      "rtl": "ERR_STAGE",
+      "description": "ATTN stage != 0 (split-KV not implemented)"
+    }
+  ],
+  "attention": {
+    "mode": "fused single-query decode attention, single head",
+    "stage": {
+      "value": 0,
+      "rtl": "STAGE_FUSED",
+      "description": "fused QK -> softmax -> PV; no split-KV"
+    },
+    "exp_shift": {
+      "value": 10,
+      "rtl": "EXP_SHIFT"
+    },
+    "lut_depth": {
+      "value": 64,
+      "rtl": "EXP_LUT_DEPTH"
+    },
+    "lut_fraction_bits": {
+      "value": 16,
+      "rtl": "EXP_LUT_FRAC"
+    },
+    "lut_formula": "EXP_LUT[u] = round_half_up(2^16 * exp(-u/8)), u = 0..63",
+    "lut": [
+      65536,
+      57835,
+      51039,
+      45042,
+      39750,
+      35079,
+      30957,
+      27319,
+      24109,
+      21276,
+      18776,
+      16570,
+      14623,
+      12905,
+      11388,
+      10050,
+      8869,
+      7827,
+      6907,
+      6096,
+      5380,
+      4747,
+      4190,
+      3697,
+      3263,
+      2879,
+      2541,
+      2243,
+      1979,
+      1746,
+      1541,
+      1360,
+      1200,
+      1059,
+      935,
+      825,
+      728,
+      642,
+      567,
+      500,
+      442,
+      390,
+      344,
+      303,
+      268,
+      236,
+      209,
+      184,
+      162,
+      143,
+      127,
+      112,
+      99,
+      87,
+      77,
+      68,
+      60,
+      53,
+      47,
+      41,
+      36,
+      32,
+      28,
+      25
+    ],
+    "algorithm": [
+      "score[s] = sum_d Q[d]*K[s][d]                                  (int32)",
+      "m = max_s score[s]",
+      "u[s] = min(63, (m - score[s]) >> 10)",
+      "w[s] = EXP_LUT[u[s]]                                          (Q16, 65536 = 1.0)",
+      "sum = sum_s w[s]                                              (never 0: >= 25*s)",
+      "acc[d] = sum_s w[s]*V[s][d]                                   (int32)",
+      "O[d] = sign(acc[d]) * ((|acc[d]| + sum/2) / sum)              (round half away from zero)"
+    ],
+    "numeric_note": "fixed point approximation, not float softmax; the golden model parses the same LUT literals from the RTL include"
+  },
+  "limits": {
+    "gemm": "M,N,K in 1..8, exactly one tile per descriptor; no tiling or cross-tile accumulation",
+    "attn": "D in 1..16, S in 1..16; S x D scores and S weights live in flops",
+    "tokens": "16 one-shot completion tokens, no re-arm; a never-satisfied dependency blocks forever",
+    "addressing": "all addresses are 16-bit byte addresses inside a 64 KiB unified store; C/O word accesses assume 4-byte alignment"
+  },
+  "states": {
+    "frontend": {
+      "FE_IDLE": {
+        "value": 0,
+        "rtl": "FE_IDLE"
+      },
+      "FE_DECODE": {
+        "value": 1,
+        "rtl": "FE_DECODE"
+      },
+      "FE_DESC": {
+        "value": 2,
+        "rtl": "FE_DESC"
+      },
+      "FE_DESC_WAIT": {
+        "value": 3,
+        "rtl": "FE_DESC_WAIT"
+      },
+      "FE_WAIT_DEP": {
+        "value": 4,
+        "rtl": "FE_WAIT_DEP"
+      },
+      "FE_ISSUE": {
+        "value": 5,
+        "rtl": "FE_ISSUE"
+      },
+      "FE_HALT": {
+        "value": 6,
+        "rtl": "FE_HALT"
+      }
+    },
+    "gemm": {
+      "G_IDLE": {
+        "value": 0,
+        "rtl": "G_IDLE"
+      },
+      "G_LOAD": {
+        "value": 1,
+        "rtl": "G_LOAD"
+      },
+      "G_LOAD2": {
+        "value": 2,
+        "rtl": "G_LOAD2"
+      },
+      "G_ISSUE": {
+        "value": 3,
+        "rtl": "G_ISSUE"
+      },
+      "G_ADD": {
+        "value": 4,
+        "rtl": "G_ADD"
+      },
+      "G_STORE": {
+        "value": 5,
+        "rtl": "G_STORE"
+      },
+      "G_DONE": {
+        "value": 6,
+        "rtl": "G_DONE"
+      }
+    },
+    "attn": {
+      "A_IDLE": {
+        "value": 0,
+        "rtl": "A_IDLE"
+      },
+      "A_SCORE_ISSUE": {
+        "value": 1,
+        "rtl": "A_SCORE_ISSUE"
+      },
+      "A_SCORE_ADD": {
+        "value": 2,
+        "rtl": "A_SCORE_ADD"
+      },
+      "A_MAX_INIT": {
+        "value": 3,
+        "rtl": "A_MAX_INIT"
+      },
+      "A_MAX": {
+        "value": 4,
+        "rtl": "A_MAX"
+      },
+      "A_LUT_INIT": {
+        "value": 5,
+        "rtl": "A_LUT_INIT"
+      },
+      "A_LUT": {
+        "value": 6,
+        "rtl": "A_LUT"
+      },
+      "A_PV_INIT": {
+        "value": 7,
+        "rtl": "A_PV_INIT"
+      },
+      "A_PV_ISSUE": {
+        "value": 8,
+        "rtl": "A_PV_ISSUE"
+      },
+      "A_PV_ADD": {
+        "value": 9,
+        "rtl": "A_PV_ADD"
+      },
+      "A_NORM": {
+        "value": 10,
+        "rtl": "A_NORM"
+      },
+      "A_STORE": {
+        "value": 11,
+        "rtl": "A_STORE"
+      },
+      "A_DONE": {
+        "value": 12,
+        "rtl": "A_DONE"
+      }
+    }
+  }
+}

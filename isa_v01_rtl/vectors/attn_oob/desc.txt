@@ -1,0 +1,4 @@
+desc[0] ATTN base_q=16384 base_k=16640 base_v=16896 base_o=65520 d=8 s=8 stride_k=8 stride_v=8
+desc[1] ATTN base_q=16384 base_k=16640 base_v=16896 base_o=20480 d=8 s=8 stride_k=8 stride_v=8
+pkt[0] opcode=0x02 flags=0x00 desc=0 dep=0x0000 token=4
+pkt[1] opcode=0x02 flags=0x00 desc=1 dep=0x0000 token=5

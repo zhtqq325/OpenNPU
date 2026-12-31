@@ -1,0 +1,9 @@
+name=ffn_down_n0_k0
+pkt_count=8
+expect_error=0
+expect_error_code=0
+expect_done_mask=0x01fe
+expect_idle=1
+max_run=3864
+expect_final_fe_state=0
+region=0xad80:8

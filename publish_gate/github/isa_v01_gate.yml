@@ -1,0 +1,67 @@
+# TEMPLATE ONLY — this file is intentionally outside .github/ and is not active.
+# Review branch names and commands, then copy to:
+#   .github/workflows/isa_v01_gate.yml
+# Do not let this template push, tag, publish, or call the GitHub API.
+
+name: ISA v0.1 publish gate
+
+on:
+  push:
+    branches: [isa_v01, main]
+  pull_request:
+    branches: [isa_v01, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Verilator 5.054 (>= 5.026)
+        uses: veryl-lang/setup-verilator@v1.0.2
+        with:
+          version: "5.054"
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e . numpy onnx pillow
+
+      - name: Show toolchain
+        run: |
+          python3 --version
+          verilator --version
+          make --version | head -1
+
+      - name: Run publish gate
+        run: |
+          chmod +x publish_gate/prepublish_gate.sh
+          ./publish_gate/prepublish_gate.sh . --require-prototypes
+
+      - name: Run ISA v0.1 RTL lint and tests
+        run: |
+          if [ ! -f isa_v01_rtl/Makefile ]; then
+            echo "isa_v01_rtl/Makefile is required for this workflow" >&2
+            exit 1
+          fi
+          make -C isa_v01_rtl lint
+          make -C isa_v01_rtl test
+
+      - name: Upload gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-gate-report
+          path: publish_gate/GATE_REPORT.md
+          if-no-files-found: warn

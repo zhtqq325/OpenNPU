@@ -1,0 +1,8 @@
+name=gemv_1x8x8
+pkt_count=1
+expect_error=0
+expect_error_code=0
+expect_done_mask=0x0002
+expect_idle=1
+max_run=200000
+region=0x1000:8

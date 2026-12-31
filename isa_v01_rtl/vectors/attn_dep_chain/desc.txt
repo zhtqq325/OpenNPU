@@ -1,0 +1,7 @@
+desc[0] base_a=0 base_b=2048 base_c=4096 m=4 n=4 k=4 stride_a=4 stride_b=4 stride_c=16
+desc[1] ATTN base_q=16384 base_k=16640 base_v=16896 base_o=20480 d=8 s=8 stride_k=8 stride_v=8
+desc[2] base_a=8192 base_b=10240 base_c=12288 m=4 n=4 k=4 stride_a=4 stride_b=4 stride_c=16
+pkt[0] opcode=0x01 flags=0x00 desc=0 dep=0x0000 token=1
+pkt[1] opcode=0x02 flags=0x00 desc=1 dep=0x0002 token=2
+pkt[2] opcode=0x01 flags=0x00 desc=2 dep=0x0004 token=3
+attn scores=[-44224, -21834, -18304, -11777, -8875, -14406, -13057, -34789] weights=[935, 14623, 21276, 51039, 65536, 35079, 39750, 2879] sum=231117 O=[1, 6, -32, 16, 15, 0, -33, -9]

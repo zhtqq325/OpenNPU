@@ -1,0 +1,8 @@
+qkv_n0_k0	segment=0	s000
+attn_h0	segment=24	s024
+o_proj_n0_k0	segment=25	s025
+ffn_up_n0_k0	segment=33	s033
+ffn_down_n0_k0	segment=49	s049
+ffn_down_n0_k64	segment=50	s050
+logits_n0_k0	segment=65	s065
+qkv_n184_k0	segment=23	s023

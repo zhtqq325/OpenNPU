@@ -1,0 +1,4 @@
+desc[0] base_a=0 base_b=2048 base_c=4096 m=4 n=4 k=4 stride_a=4 stride_b=4 stride_c=16
+desc[1] base_a=8192 base_b=10240 base_c=4096 m=4 n=4 k=4 stride_a=4 stride_b=4 stride_c=16
+pkt[0] opcode=0x01 flags=0x00 desc=0 dep=0x0000 token=1
+pkt[1] opcode=0x01 flags=0x01 desc=1 dep=0x0002 token=2
