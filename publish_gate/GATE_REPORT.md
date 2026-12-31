@@ -4,23 +4,21 @@
 
 | Field | Value |
 | :--- | :--- |
-| Target root | `/workspace/OpenNPU-pus0dykn` |
-| Generated | `2026-12-31 19:28:06 +0800` |
+| Target root | `/workspace/OpenNPU-5m7cmvc3` |
+| Generated | `2026-12-31 20:00:35 +0800` |
 | Gate version | `1.0.0` |
-| Strict mode | no |
-| Prototype requirement | optional |
+| Strict mode | yes (community warnings are failures) |
+| Prototype requirement | required |
 | Tests | enabled |
 
 ## Summary
 
 | Status | Count | Meaning |
 | :--- | ---: | :--- |
-| PASS | 17 | Check executed and matched expectations. |
-| WARN | 7 | Not blocking, but review before publishing. |
+| PASS | 28 | Check executed and matched expectations. |
+| WARN | 2 | Not blocking, but review before publishing. |
 | FAIL | 0 | Blocking; exit code is 1. |
-| SKIP | 4 | Not executed; **not** a pass. |
-
-> **Scope note:** 4 check(s) were skipped. A green result only covers checks that actually ran. For a final release gate, run with `--require-prototypes` where the ISA v0.1 prototype directories exist.
+| SKIP | 0 | Not executed; **not** a pass. |
 
 ## Checks by category
 
@@ -37,7 +35,7 @@
 - **PASS** `component-licenses` — Found 1 component license file(s).
   - Evidence: `LICENSES/GPL-2.0-only.txt → GPL-2.0`
 - **PASS** `agpl-scan` — No AGPL license text or AGPL SPDX headers detected.
-  - Evidence: `scanned 492 files (excluding .git and publish_gate/)`
+  - Evidence: `scanned 685 files (excluding .git and publish_gate/)`
 - **PASS** `agpl-documentation` — AGPL-3.0 is documented as external-evaluation-only and not redistributed; no AGPL code or SPDX headers were found.
   - Evidence: `file=docs/third_party_licenses.md`
   - Evidence: `policy markers present: no committed third-party weights; external-evaluation-only policy; never redistributed; zero AGPL code; YOLOv8n marked external-only`
@@ -49,17 +47,15 @@
 - **PASS** `model-weights` — No large model weight files detected.
   - Evidence: `no weight file >= 1 MiB found`
   - Evidence: `3 small fixture(s) below 1 MiB: runtime/llama_backend/fixtures/q4_0_decode_block_t1/gguf_input.gguf (326.9 KiB), runtime/llama_backend/fixtures/q4_0_gemv_t1/gguf_input.gguf (72.3 KiB), runtime/llama_backend/fixtures/q4_0_gemv_t4/gguf_input.gguf (72.3 KiB)`
-- **SKIP** `prototype-license:isa_v01_rtl` — isa_v01_rtl/ is not present in this checkout; license/header check skipped.
-  - Evidence: `expected directory: isa_v01_rtl/`
-  - Fix: Run the gate where the prototype exists before publishing it.
-- **SKIP** `prototype-license:isa_v01_compiler` — isa_v01_compiler/ is not present in this checkout; license/header check skipped.
-  - Evidence: `expected directory: isa_v01_compiler/`
-  - Fix: Run the gate where the prototype exists before publishing it.
+- **PASS** `prototype-license:isa_v01_rtl` — isa_v01_rtl/ carries a license file (Apache-2.0).
+  - Evidence: `isa_v01_rtl/LICENSE`
+- **PASS** `prototype-license:isa_v01_compiler` — isa_v01_compiler/ carries a license file (Apache-2.0).
+  - Evidence: `isa_v01_compiler/LICENSE`
 
 ### Sensitive information
 
 - **PASS** `secret-scan` — No API keys, tokens, private keys, .env files, or personal paths matched.
-  - Evidence: `435 text files scanned`
+  - Evidence: `622 text files scanned`
   - Evidence: `.git/ and publish_gate/ excluded; binary files skipped`
 
 ### Large files & build artifacts
@@ -68,12 +64,10 @@
   - Evidence: `18.77 MiB — fpga/zcu102/fixtures/smoke_high_ddr_stitch/image.bin (tracked)`
   - Fix: Review whether these files belong in Git. GitHub warns above 50 MiB and rejects above 100 MiB. Prefer release/Hugging Face assets or documented Git LFS; note that LFS adds clone cost and quotas.
 - **PASS** `artifact-scan` — No tracked build artifacts found.
-  - Evidence: `1 ignored build artifact(s) present in the working tree (not publishable)`
-- **WARN** `gitignore-coverage` — .gitignore lacks generic coverage for 5 artifact/secret pattern(s).
+  - Evidence: `30 ignored build artifact(s) present in the working tree (not publishable)`
+- **PASS** `gitignore-coverage` — .gitignore covers the required generic build/secret patterns.
   - Evidence: `file=.gitignore`
-  - Evidence: `missing generic pattern(s): obj_dir/, *.zip, *.whl, *.ko, .env`
-  - Evidence: `Scoped rules may still cover current paths; add generic rules so new prototype directories cannot slip through.`
-  - Fix: Add the missing patterns (for example build/, obj_dir/, *.zip, *.whl, *.ko, .env) without deleting existing scoped rules. Scaffold: publish_gate/gitignore.append → .gitignore; apply with publish_gate/apply_github_scaffold.sh.
+  - Evidence: `83 rule(s) checked`
 
 ### GitHub community standards
 
@@ -85,44 +79,67 @@
   - Evidence: `CONTRIBUTING.md`
 - **PASS** `security` — Security policy is present.
   - Evidence: `SECURITY.md`
-- **WARN** `code-of-conduct` — Code of conduct is missing.
-  - Evidence: `expected one of: CODE_OF_CONDUCT.md, CODE_OF_CONDUCT.rst, CODE_OF_CONDUCT.txt, CODE-OF-CONDUCT.md`
-  - Fix: Add CODE_OF_CONDUCT.md. GitHub surfaces these files in the community health profile and in the security tab. Scaffold: publish_gate/github/CODE_OF_CONDUCT.md → CODE_OF_CONDUCT.md; apply with publish_gate/apply_github_scaffold.sh.
-- **WARN** `issue-templates` — No issue templates found.
-  - Evidence: `expected .github/ISSUE_TEMPLATE/*.yml or .github/ISSUE_TEMPLATE.md`
-  - Fix: Add bug/feature/hardware issue templates so reports include reproduction, board, toolchain, and log details. Scaffold: publish_gate/github/ISSUE_TEMPLATE → .github/ISSUE_TEMPLATE/; apply with publish_gate/apply_github_scaffold.sh.
-- **WARN** `pr-template` — No pull request template found.
-  - Evidence: `expected .github/PULL_REQUEST_TEMPLATE.md`
-  - Fix: Add a PR template with test commands, hardware/toolchain notes, license confirmation, and a no-secrets checklist. Scaffold: publish_gate/github/PULL_REQUEST_TEMPLATE.md → .github/PULL_REQUEST_TEMPLATE.md; apply with publish_gate/apply_github_scaffold.sh.
+- **PASS** `code-of-conduct` — Code of conduct is present.
+  - Evidence: `CODE_OF_CONDUCT.md`
+- **PASS** `issue-templates` — Issue template(s) are present.
+  - Evidence: `.github/ISSUE_TEMPLATE/bug_report.md`
+  - Evidence: `.github/ISSUE_TEMPLATE/feature_request.md`
+- **PASS** `pr-template` — Pull request template is present.
+  - Evidence: `.github/PULL_REQUEST_TEMPLATE.md`
 
 ### Test gate
 
-- **SKIP** `isa_v01_rtl` — isa_v01_rtl/ is not present; RTL lint/test were not executed.
-  - Evidence: `expected directory: isa_v01_rtl/`
-  - Fix: Run the gate on the branch containing isa_v01_rtl/ before publishing. Use --require-prototypes to make absence fatal.
-- **SKIP** `isa_v01_compiler` — isa_v01_compiler/ is not present; Python tests were not executed.
-  - Evidence: `expected directory: isa_v01_compiler/`
-  - Fix: Run the gate on the branch containing isa_v01_compiler/ before publishing. Use --require-prototypes to make absence fatal.
+- **PASS** `isa_v01_rtl-toolchain` — Verilator 5.32 and make are available.
+  - Evidence: `verilator --version → Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
+- **PASS** `isa_v01_rtl-lint` — make lint passed.
+  - Evidence: `$ make lint (cwd=isa_v01_rtl, exit=0, 0.1s)`
+  - Evidence: `verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts --Mdir /workspace/OpenNPU-5m7cmvc3/isa_v01_rtl/build/obj_dir rtl/isa_v01_pkg.sv rtl/isa_v01_attn.sv rtl/isa_v01_desc_table.sv rtl/isa_v01_frontend.sv rtl/isa_v01_gemm.sv rtl/isa_v01_mem.sv rtl/isa_v01_pkt_queue.sv rtl/isa_v01`
+  - Evidence: `- V e r i l a t i o n   R e p o r t: Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
+  - Evidence: `- Verilator: Built from 0.423 MB sources in 11 modules, into 0.134 MB in 6 C++ files needing 0.000 MB`
+  - Evidence: `- Verilator: Walltime 0.040 s (elab=0.007, cvt=0.017, bld=0.000); cpu 0.033 s on 1 threads; alloced 11.914 MB`
+- **PASS** `isa_v01_rtl-test` — make test passed.
+  - Evidence: `$ make test (cwd=isa_v01_rtl, exit=0, 0.9s)`
+  - Evidence: `[ RUN  ] accum_4x4x4`
+  - Evidence: `[PASS ] accum_4x4x4  cycles=332`
+  - Evidence: `[ RUN  ] attn_decode_d8_s8`
+  - Evidence: `[PASS ] attn_decode_d8_s8  cycles=299`
+  - Evidence: `[ RUN  ] attn_dep_chain`
+  - Evidence: `    region 0x5000: token 1 @cycle 152, token 2 @cycle 447, dep_stall=434`
+  - Evidence: `    region 0x3000: token 2 @cycle 447, token 3 @cycle 595, dep_stall=434`
+  - Evidence: `[PASS ] attn_dep_chain  cycles=595`
+  - Evidence: `[ RUN  ] attn_oob`
+  - Evidence: `[PASS ] attn_oob  cycles=5`
+  - Evidence: `[ RUN  ] attn_s1`
+  - Evidence: `[PASS ] attn_s1  cycles=61`
+  - Evidence: `[ RUN  ] dep_unsatisfied`
+  - Evidence: `    region 0x3000: token 1 @cycle 1096, token 2 @cycle 2188, dep_stall=7986`
+  - Evidence: `[PASS ] dep_unsatisfied  cycles=8000`
+  - Evidence: `[ RUN  ] dependency_2pkt`
+  - Evidence: `    region 0x3000: token 1 @cycle 1096, token 2 @cycle 2188, dep_stall=1088`
+  - Evidence: `[PASS ] dependency_2pkt  cycles=2188`
+  - Evidence: `[ RUN  ] gemm_8x8x8`
+  - Evidence: `[PASS ] gemm_8x8x8  cycles=1096`
+  - Evidence: `[ RUN  ] gemv_1x8x8`
+  - Evidence: `[PASS ] gemv_1x8x8  cycles=144`
+  - Evidence: `[ RUN  ] oob_desc`
+  - Evidence: `[PASS ] oob_desc  cycles=5`
+  - Evidence: `... (+1 more)`
+- **PASS** `isa_v01_compiler` — Python tests passed via pytest.
+  - Evidence: `$ python -m pytest -q (runner=pytest, cwd=isa_v01_compiler, exit=0, 2.1s)`
+  - Evidence: `test files: 4`
+  - Evidence: `.............................................................. [ 78%]`
+  - Evidence: `.................                                                [100%]`
+  - Evidence: `79 passed, 18 subtests passed in 1.22s`
 
 ### Git hygiene
 
-- **PASS** `branch-remote` — Current branch: trae/agent-5cc9c6f7b0d35ce8; 2 remote line(s) configured (report only).
-  - Evidence: `branch=trae/agent-5cc9c6f7b0d35ce8`
+- **PASS** `branch-remote` — Current branch: github-ready; 2 remote line(s) configured (report only).
+  - Evidence: `branch=github-ready`
   - Evidence: `origin	https://github.com/zhtqq325/OpenNPU.git (fetch)`
   - Evidence: `origin	https://github.com/zhtqq325/OpenNPU.git (push)`
   - Fix: Verify the remote points at your fork, not the upstream project. The gate never pushes; detached HEAD should be resolved onto a branch.
-- **WARN** `worktree-status` — Working tree has 11 uncommitted or untracked path(s).
+- **WARN** `worktree-status` — Working tree has 1 uncommitted or untracked path(s).
   - Evidence: ` M publish_gate/GATE_REPORT.md`
-  - Evidence: ` M publish_gate/GITHUB_CHECKLIST.md`
-  - Evidence: ` M publish_gate/README.md`
-  - Evidence: ` M publish_gate/prepublish_gate.py`
-  - Evidence: `?? publish_gate/apply_github_scaffold.sh`
-  - Evidence: `?? publish_gate/github/CODE_OF_CONDUCT.md`
-  - Evidence: `?? publish_gate/github/ISSUE_TEMPLATE/bug_report.md`
-  - Evidence: `?? publish_gate/github/ISSUE_TEMPLATE/feature_request.md`
-  - Evidence: `?? publish_gate/github/PULL_REQUEST_TEMPLATE.md`
-  - Evidence: `?? publish_gate/github/ci_permissions.patch`
-  - Evidence: `?? publish_gate/gitignore.append`
   - Fix: Commit intentional changes before publishing. Untracked files will not be in the published commit.
 - **PASS** `diff-check` — git diff --check found no whitespace errors.
   - Evidence: `exit=0`
@@ -133,9 +150,8 @@
 
 - **PASS** `workflow:.github/workflows/ci.yml` — Workflow structure looks valid (text-level structural check (PyYAML not installed)).
   - Evidence: `.github/workflows/ci.yml`
-- **WARN** `workflow-permissions:.github/workflows/ci.yml` — Workflow has no top-level `permissions:` block.
+- **PASS** `workflow-permissions:.github/workflows/ci.yml` — Workflow declares explicit permissions.
   - Evidence: `.github/workflows/ci.yml`
-  - Fix: Declare least-privilege permissions (usually `contents: read`). The existing CI only checks out and tests code; it does not need write access. Scaffold: publish_gate/github/ci_permissions.patch → .github/workflows/ci.yml; apply with publish_gate/apply_github_scaffold.sh.
 - **PASS** `template:isa_v01_gate.yml` — Workflow template is structurally valid (text-level structural check (PyYAML not installed)).
   - Evidence: `publish_gate/github/isa_v01_gate.yml`
 
@@ -143,15 +159,15 @@
 
 | Tool | Version / state |
 | :--- | :--- |
-| python | `3.13.5 (/usr/bin/python3)` |
+| python | `3.11.18 (/home/trae/toolchain/py311/venv/bin/python)` |
 | platform | `linux` |
 | git | `git version 2.47.3` |
-| make | `not found` |
-| verilator | `not found` |
-| pytest | `not available` |
+| make | `GNU Make 4.4.1` |
+| verilator | `Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)` |
+| pytest | `pytest 9.1.1` |
 | pyyaml | `not installed` |
-| isa_v01_rtl | `absent` |
-| isa_v01_compiler | `absent` |
+| isa_v01_rtl | `present` |
+| isa_v01_compiler | `present` |
 
 ## Green definition
 
