@@ -39,3 +39,87 @@ fpga/zcu102/fixtures/smoke_high_ddr/image.bin
 work_*/
 .tmp_work/
 .DS_Store
+
+# --- publish_gate scaffold: generic ignores (keep this marker) ---
+# OpenNPU generic ignores for GitHub-ready branches.
+# Append this file to the repository-root .gitignore, or run:
+#   publish_gate/apply_github_scaffold.sh --apply
+# Keep scoped rules that already exist; these are generic safety nets.
+
+# ---------------------------------------------------------------------------
+# Build outputs and caches
+# ---------------------------------------------------------------------------
+build/
+obj_dir/
+dist/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.tox/
+.venv/
+venv/
+
+# ---------------------------------------------------------------------------
+# C / C++ / kernel driver objects
+# ---------------------------------------------------------------------------
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.elf
+*.ko
+*.mod
+*.mod.c
+*.cmd
+Module.symvers
+modules.order
+
+# ---------------------------------------------------------------------------
+# Simulation waveforms and tool logs
+# ---------------------------------------------------------------------------
+*.vcd
+*.fst
+*.ghw
+*.wlf
+*.jou
+*.log
+*.str
+
+# ---------------------------------------------------------------------------
+# Archives, Python wheels, packaged deliverables
+# ---------------------------------------------------------------------------
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.whl
+
+# ---------------------------------------------------------------------------
+# FPGA build products (keep intentionally published bitstreams in releases)
+# ---------------------------------------------------------------------------
+*.bit
+*.bit.bin
+*.dcp
+*.xsa
+.Xil/
+
+# ---------------------------------------------------------------------------
+# Local environment and secrets (examples remain trackable)
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# ---------------------------------------------------------------------------
+# OS noise
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+# --- end publish_gate scaffold ---
