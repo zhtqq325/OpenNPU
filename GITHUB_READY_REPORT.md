@@ -69,12 +69,32 @@ python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ### 5.0 基线校验
 
 ```sh
-$ git rev-parse origin/main                      # 992b9c2…
+$ git merge-base isa-v0.2 origin/main
+992b9c218a79507f9a0d5db5093e032cef3b5f75        # 正好是 origin/main
 $ git merge-base --is-ancestor origin/main isa-v0.2 && echo ancestor-ok
 ancestor-ok
+$ git merge-base --is-ancestor 992b9c2 f7da51e && echo "f7da51e descends from 992b9c2"
+f7da51e descends from 992b9c2
 $ git rev-list --left-right --count origin/main...isa-v0.2
-0	2                                            # 落后 0 / 领先 2（含文档提交为 3）
+0	8                                          # 落后 0 / 领先 8（含本次修正提交为 9）
 ```
+
+历史链（`git log --oneline --decorate`）：
+
+```
+992b9c2 (origin/main, main)  feat(compiler): estimate v1 shell cycles …
+└─ a6336b7  chore(prototypes): import ISA v0.1 RTL/compiler prototypes …
+   └─ 464dfa4  chore: add GitHub-ready scaffolding
+      └─ 70575b3  chore(prototypes): add Apache-2.0 license files …
+         └─ f7da51e (github-ready)  feat: update workspace
+            └─ 2acd4af  feat(isa-v0.2): integrate GQA + int8 KV v0.2 prototypes
+               └─ 2cd2029  docs: v0.2 release notes and refreshed report
+                  └─ 1433ffb  chore(gate): record the final strict gate run
+                     └─ fcf497b  chore: ignore local *.bundle release artifacts
+```
+
+即 `f7da51e` 确实是 `origin/main` 的后代、并且就是 `github-ready`（本地与远端一致），
+因此 **不需要 rebase**：`isa-v0.2` 已经是 `origin/main` 之上的一条直线。
 
 ### 5.1 v0.1（回归，未改动）
 
