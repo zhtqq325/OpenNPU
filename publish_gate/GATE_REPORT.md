@@ -5,7 +5,7 @@
 | Field | Value |
 | :--- | :--- |
 | Target root | `/workspace/OpenNPU-5m7cmvc3` |
-| Generated | `2027-01-01 00:47:40 +0800` |
+| Generated | `2027-01-01 00:50:13 +0800` |
 | Gate version | `1.0.0` |
 | Strict mode | yes (community warnings are failures) |
 | Prototype requirement | required |
@@ -35,7 +35,7 @@
 - **PASS** `component-licenses` — Found 1 component license file(s).
   - Evidence: `LICENSES/GPL-2.0-only.txt → GPL-2.0`
 - **PASS** `agpl-scan` — No AGPL license text or AGPL SPDX headers detected.
-  - Evidence: `scanned 877 files (excluding .git and publish_gate/)`
+  - Evidence: `scanned 879 files (excluding .git and publish_gate/)`
 - **PASS** `agpl-documentation` — AGPL-3.0 is documented as external-evaluation-only and not redistributed; no AGPL code or SPDX headers were found.
   - Evidence: `file=docs/third_party_licenses.md`
   - Evidence: `policy markers present: no committed third-party weights; external-evaluation-only policy; never redistributed; zero AGPL code; YOLOv8n marked external-only`
@@ -60,14 +60,16 @@
 
 ### Large files & build artifacts
 
-- **WARN** `size-thresholds` — 1 file(s) are 5 MiB or larger (0 at/above the 50 MiB warning line).
+- **WARN** `size-thresholds` — 3 file(s) are 5 MiB or larger (0 at/above the 50 MiB warning line).
+  - Evidence: `26.91 MiB — github_ready.bundle (untracked)`
+  - Evidence: `27.71 MiB — github_ready.zip (untracked)`
   - Evidence: `18.77 MiB — fpga/zcu102/fixtures/smoke_high_ddr_stitch/image.bin (tracked)`
   - Fix: Review whether these files belong in Git. GitHub warns above 50 MiB and rejects above 100 MiB. Prefer release/Hugging Face assets or documented Git LFS; note that LFS adds clone cost and quotas.
 - **PASS** `artifact-scan` — No tracked build artifacts found.
-  - Evidence: `60 ignored build artifact(s) present in the working tree (not publishable)`
+  - Evidence: `61 ignored build artifact(s) present in the working tree (not publishable)`
 - **PASS** `gitignore-coverage` — .gitignore covers the required generic build/secret patterns.
   - Evidence: `file=.gitignore`
-  - Evidence: `83 rule(s) checked`
+  - Evidence: `84 rule(s) checked`
 
 ### GitHub community standards
 
@@ -92,11 +94,11 @@
 - **PASS** `isa_v01_rtl-toolchain` — Verilator 5.32 and make are available.
   - Evidence: `verilator --version → Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
 - **PASS** `isa_v01_rtl-lint` — make lint passed.
-  - Evidence: `$ make lint (cwd=isa_v01_rtl, exit=0, 0.1s)`
+  - Evidence: `$ make lint (cwd=isa_v01_rtl, exit=0, 0.2s)`
   - Evidence: `verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts --Mdir /workspace/OpenNPU-5m7cmvc3/isa_v01_rtl/build/obj_dir rtl/isa_v01_pkg.sv rtl/isa_v01_attn.sv rtl/isa_v01_desc_table.sv rtl/isa_v01_frontend.sv rtl/isa_v01_gemm.sv rtl/isa_v01_mem.sv rtl/isa_v01_pkt_queue.sv rtl/isa_v01`
   - Evidence: `- V e r i l a t i o n   R e p o r t: Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
   - Evidence: `- Verilator: Built from 0.423 MB sources in 11 modules, into 0.134 MB in 6 C++ files needing 0.000 MB`
-  - Evidence: `- Verilator: Walltime 0.040 s (elab=0.007, cvt=0.017, bld=0.000); cpu 0.033 s on 1 threads; alloced 11.918 MB`
+  - Evidence: `- Verilator: Walltime 0.048 s (elab=0.007, cvt=0.023, bld=0.000); cpu 0.040 s on 1 threads; alloced 11.922 MB`
 - **PASS** `isa_v01_rtl-test` — make test passed.
   - Evidence: `$ make test (cwd=isa_v01_rtl, exit=0, 1.0s)`
   - Evidence: `[ RUN  ] accum_4x4x4`
@@ -129,7 +131,7 @@
   - Evidence: `test files: 4`
   - Evidence: `.............................................................. [ 78%]`
   - Evidence: `.................                                                [100%]`
-  - Evidence: `79 passed, 18 subtests passed in 1.07s`
+  - Evidence: `79 passed, 18 subtests passed in 1.09s`
 
 ### Git hygiene
 
