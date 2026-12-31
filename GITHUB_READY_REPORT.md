@@ -1,10 +1,10 @@
-# GitHub-ready 组装报告
+# GitHub-ready 组装报告（v0.1 + v0.2）
 
-**仓库**：OpenNPU（`https://github.com/zhtqq325/OpenNPU`，main 分支）
-**分支**：`github-ready`（基线 `992b9c2`）
-**日期**：2026-12-31 · **状态**：`PASS WITH WARNINGS`（gate 退出码 0，0 个 FAIL）
-**边界**：本报告只记录本地组装与验证。**没有推送、没有上传、没有调用 GitHub API、没有创建 tag/release**，
-`/home/trae/opennpu/` 源目录只被读取（`cp -a` 复制，未写入、未删除）。
+**仓库**：OpenNPU（upstream `https://github.com/zhtqq325/OpenNPU`）
+**分支**：`isa-v0.2`（基于 `github-ready` = `f7da51e`；`main` 保持 `992b9c2` 未动）
+**日期**：2027-01-01 · **gate**：`--strict --require-prototypes` → `PASS（0 FAIL；WARN 仅为体积项，见第 7 节）`
+**发布授权**：用户已授权把本分支推送到 `origin`（仅 `isa-v0.2`，不推 `main`、不 force）。
+**边界**：v0.2 是原型级增量；未做综合/时序、未上板。所有数字均可用第 5 节命令复现。
 
 ---
 
@@ -12,324 +12,161 @@
 
 | 项目 | 结果 |
 | :--- | :--- |
-| 原型目录导入 | 4 个目录、174 个文件（含 2 个新增 `LICENSE`），0 个构建产物 |
-| Scaffold 应用 | 5 类文件全部应用，0 个已有文件被覆盖 |
-| `prepublish_gate.sh . --strict --require-prototypes` | **PASS WITH WARNINGS**，`PASS=28 WARN=2 FAIL=0 SKIP=0`，exit `0` |
-| `make -C isa_v01_rtl lint` | PASS（Verilator 5.032，0 warning） |
-| `make -C isa_v01_rtl test` | PASS（10 cases / 0 failures） |
-| 模拟器跑编译器向量 | **8 cases / 0 failures**，逐 word 与 `expect.hex` 一致 |
-| `python -B -m unittest discover -s isa_v01_compiler/tests -t .` | `Ran 79 tests ... OK` |
-| 冻结目录 | `rtl/`、`rtl_160m/`、`benchmarks/receipts/`、`release/`、`runtime/`、`python/` **零改动** |
-
-工具链（本次实测版本）：
-
-| 工具 | 版本 | 说明 |
-| :--- | :--- | :--- |
-| Verilator | `5.032 2025-01-01 (Debian 5.032-1+b2)` | 满足 `>= 5.026`；与原型 Makefile 的"开发于 5.032"一致 |
-| Python | `3.11.18` | 与 `requirements-host.txt` 注解和 CI 的 `3.11` 对齐 |
-| numpy | `2.4.6` | 与 `requirements-host.txt` 钉的 `numpy==2.4.6` 完全一致 |
-| pytest | `9.1.1` | 仅作为测试运行器装在本地 venv，**未写入仓库依赖** |
-| gcc / make | `gcc 14.2.0` / `GNU Make 4.4.1` | C11/C++17 与 Verilator 生成代码编译 |
-| git | `2.47.3` | 仅本地操作 |
-
-安装方式（可复现，均不进入仓库）：`apt-get install build-essential verilator`、
-`uv python install 3.11`（`python-build-standalone` 3.11.18）、venv 内 `pip install numpy==2.4.6 pytest`。
-
----
+| v0.1 原型（冻结） | `isa_v01_rtl/` 80 文件、`isa_v01_compiler/` 66 文件（含 109 个向量），未改动 |
+| v0.2 原型（新增） | `isa_v02_rtl/` + `isa_v02_compiler/` 共 159 文件（含 121 个向量），0 构建产物 |
+| v0.1 编译器单测 | `Ran 79 tests ... OK` |
+| v0.2 编译器单测 | **`Ran 118 tests ... OK`** |
+| v0.1 RTL | `lint` PASS，`make test` 10/10 case |
+| v0.2 RTL | `lint` PASS，`make test` **12/12 case**，`gemm_8x8x8` = **522 cycles** |
+| v0.2 RTL 跑 v0.2 编译器向量 | **8/8** 逐 word 与 `expect.hex` 一致 |
+| v0.1 gate | `--strict --require-prototypes` → `PASS（0 FAIL；WARN 仅为体积项，见第 7 节）`（详见第 6 节） |
+| v0.2 gate 覆盖 | **无**：gate 只检查 `isa_v01_*`，对 v0.2 不校验、不跑测试，见 6.2 |
+| 冻结目录 | `rtl/`、`rtl_160m/`、`benchmarks/receipts/`、`release/`、`runtime/`、`python/` 零改动 |
+| 交付物 | 本报告、`V0.2_RELEASE_NOTES.md`、`github_ready.bundle`、`github_ready.zip` |
 
 ## 2. 目录清单
 
-导入到仓库根的四个目录（`git ls-files` 计数）：
-
-| 目录 | 文件数 | 体积 | 内容 |
+| 目录 | 受跟踪文件 | 体积 | 内容 |
 | :--- | ---: | ---: | :--- |
-| `isa_v01_rtl/` | 80 | 2.7M | `rtl/` 9 个 `.sv` + `luts/`、`tb/`（功能 + perf testbench）、`spec/`、`scripts/`、`vectors/` 10 个 case（60 文件）、`LICENSE`、`README.md`、`Makefile` |
-| `isa_v01_compiler/` | 66 | 2.0M | `isa.py`/`ref_exec.py`/`compiler.py`/`tiny_decoder.py`/`vectors.py`/`__main__.py`、`spec/isa_v01.json`（RTL 契约只读副本）、`tests/` 4 个测试模块、`vectors/` 8 个 case（49 文件）、`LICENSE`、`README.md`、`REPORT.md` |
-| `validation/` | 13 | 496K | `ARCH_v0.2.md`、`PERF_REPORT.md`、`results.json`、`perf_model.py`、6 个 SVG（roofline / resources / sensitivity / v2_*）、`model_output.txt` |
-| `publish_gate/` | 15 | 192K | `prepublish_gate.py`/`.sh`、`selftest.sh`、`apply_github_scaffold.sh`、`gitignore.append`、`GATE_REPORT.md`、`github/`（社区模板 + `ci_permissions.patch` + `isa_v01_gate.yml`） |
+| `isa_v01_rtl/` | 80 | 2.7M | v0.1 冻结 RTL 切片：9 个 `.sv` + LUT、功能/perf testbench、`spec/`、`vectors/` 10 case |
+| `isa_v01_compiler/` | 66 | 2.0M | v0.1 编译器 + 参考执行器 + 4 个测试模块 + `vectors/` 8 case |
+| `isa_v02_rtl/` | 79 | 2.3M | v0.2 RTL：per-engine issue + MAC 流水，12 case（含两个 overlap 场景），`make mac2` A/B |
+| `isa_v02_compiler/` | 68 | 1.7M | v0.2 编译器：GQA 2:1/8:1 + int8 KV、OP34/35/36、能力协商、5 个测试模块（118 tests） |
+| `validation/` | 13 | 496K | `ARCH_v0.2.md`、`PERF_REPORT.md`、`results.json`、`perf_model.py`、6 个 SVG |
+| `publish_gate/` | 15 | 192K | 只读预发布 gate + GitHub scaffold（社区模板、CI 补丁、`isa_v01_gate.yml`） |
+| `requirements-dev.txt` | 1 | – | 钉 `numpy==2.4.6` + `pytest==9.1.1`；gate 模板按此文件安装 |
 
-**排除规则**（复制时实际命中 0 个）：`build/`、`obj_dir/`、`__pycache__/`、`*.pyc`、`*.zip`、`*.log`、
-`*.vcd`、`*.fst`、`*.o/*.so/*.a`。源目录本身已经是干净的 172 个文件，因此排除是**规则性保证**而非事后删除。
+导入规则：`build/`、`obj_dir/`、`__pycache__/`、`*.pyc`、`*.zip`、`*.log`、`*.vcd` 全部排除（实际命中 0）。
+两个 v0.2 目录与 v0.1 一样，`vectors/` 被原型自带 `.gitignore` 忽略，因此用 `git add -f` 强制收录
+（121 个向量文件），保证"clone 即可复现"；用同一 `SEED=20240101` 重生成后 `git status` 仍干净。
 
-**测试向量保留**：两个原型目录自带的 `.gitignore` 分别忽略了 `vectors/`（它们是 `make vectors` 的生成物）。
-为了"可直接复现、不依赖重生成"，本次用 `git add -f` 强制收录了 `isa_v01_rtl/vectors/`（60 文件）与
-`isa_v01_compiler/vectors/`（49 文件），共 109 个向量文件进入提交，**未修改这两个 `.gitignore`**。
-`make -C isa_v01_rtl test` 会用同一 `SEED=20240101` 重新生成 `isa_v01_rtl/vectors/`，实测生成后
-`git status` 仍然干净 —— 说明向量是**字节级确定**的，跟踪它们不会造成漂移。
-
----
-
-## 3. 提交序列（未 amend 历史）
+## 3. 提交序列
 
 | Commit | 内容 |
 | :--- | :--- |
-| `a6336b7` | `chore(prototypes): import ISA v0.1 RTL/compiler prototypes, validation and publish gate` — 四目录 172 文件 + force-add 向量 |
-| `464dfa4` | `chore: add GitHub-ready scaffolding` — scaffold 产出（社区文件、`.gitignore` 追加、CI `permissions` 补丁） |
-| `70575b3` | `chore(prototypes): add Apache-2.0 license files and drop personal paths` — 修复 gate 的 3 类阻塞项 |
+| `f7da51e` | 基线：v0.1 四目录 + scaffold（`github-ready` 尖端） |
+| `2acd4af` | `feat(isa-v0.2): integrate GQA + int8 KV v0.2 prototypes` — v0.2 两目录、`requirements-dev.txt`、gate 模板安装步骤 |
+| 其后 1 个 | `docs: v0.2 release notes and refreshed GitHub-ready report`（本报告 + `V0.2_RELEASE_NOTES.md` + 刷新的 `GATE_REPORT.md`） |
 
-相对 `main`：`180 files changed, 321757 insertions(+)`，其中冻结目录 0 改动。
+`main` 未被改动（`git rev-list --left-right --count origin/main...isa-v0.2` 见第 5.0 节）。
 
----
+## 4. 环境（干净 venv，只装声明文件）
 
-## 4. 每条命令与结果
-
-### 4.1 Scaffold
+| 工具 | 版本 | 来源 |
+| :--- | :--- | :--- |
+| Python | `3.11.18` | python-build-standalone |
+| numpy | `2.4.6` | `requirements-dev.txt`（与 `requirements-host.txt` 钉版本一致） |
+| pytest | `9.1.1` | `requirements-dev.txt` |
+| Verilator | `5.032` (>= 5.026) | Debian 包 |
+| gcc / make | `14.2.0` / `GNU Make 4.4.1` | Debian 包 |
 
 ```sh
-./publish_gate/apply_github_scaffold.sh              # 先 dry-run，只打印计划
-./publish_gate/apply_github_scaffold.sh --apply --branch github-ready
+python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ```
 
-dry-run 确认计划后才 `--apply`；脚本要求干净工作区，因此原型目录先单独提交（`a6336b7`）。
+## 5. 命令与结果
 
-| 动作 | 结果 |
+### 5.0 基线校验
+
+```sh
+$ git rev-parse origin/main                      # 992b9c2…
+$ git merge-base --is-ancestor origin/main isa-v0.2 && echo ancestor-ok
+ancestor-ok
+$ git rev-list --left-right --count origin/main...isa-v0.2
+0	2                                            # 落后 0 / 领先 2（含文档提交为 3）
+```
+
+### 5.1 v0.1（回归，未改动）
+
+| 命令 | 结果 |
 | :--- | :--- |
-| `CODE_OF_CONDUCT.md` | 新建（仓库原本没有） |
-| `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.md` | 新建 |
-| `.github/PULL_REQUEST_TEMPLATE.md` | 新建 |
-| `.gitignore` | 在幂等 marker 后追加 84 行通用忽略块；原有 42 行分域规则全部保留 |
-| `.github/workflows/ci.yml` | `git apply --check` 通过后追加 `permissions: contents: read`（3 行） |
-| 覆盖已有文件 | **0 个**（脚本对已存在文件走 `skip` 分支） |
+| `prepublish_gate.sh . --strict --require-prototypes` | `PASS（0 FAIL；WARN 仅为体积项，见第 7 节）` |
+| `make -C isa_v01_rtl lint` | PASS（0 warning） |
+| `make -C isa_v01_rtl test` | `10 case(s), 0 failure(s)` |
+| `./isa_v01_rtl/build/obj_dir/isa_v01_sim isa_v01_compiler/vectors` | `8 case(s), 0 failure(s)` |
+| `python -B -m unittest discover -s isa_v01_compiler/tests -t .` | `Ran 79 tests ... OK` |
 
-### 4.2 Publish gate（strict + require-prototypes）
+### 5.2 v0.2（新增）
 
-```sh
-PYTHON=/home/trae/toolchain/py311/venv/bin/python \
-  ./publish_gate/prepublish_gate.sh . --strict --require-prototypes
-```
-
-| 轮次 | 结果 | 说明 |
-| :--- | :--- | :--- |
-| 第 1 轮（修复前） | `PASS=24 WARN=2 FAIL=4 SKIP=0`，exit `1` | 4 个阻塞项：两个原型目录缺许可证；`secret-scan` 命中 2 处个人绝对路径；编译器测试在 gate 的 unittest 回退下 import 失败 |
-| 第 2 轮（修复后） | `PASS=28 WARN=2 FAIL=0 SKIP=0`，exit `0` | 见第 5 节 |
-
-修复内容（`70575b3`）：
-
-1. `isa_v01_rtl/LICENSE`、`isa_v01_compiler/LICENSE`：复制根 Apache-2.0 `LICENSE`
-   （gate 允许"许可证文件 **或** 逐文件 SPDX/copyright 头"，选前者以避免改 172 个源文件）。
-2. `isa_v01_rtl/README.md`：把共享沙箱绝对路径改写为"本仓库内 `isa_v01_rtl/`，契约通过
-   `isa_v01_compiler/spec/isa_v01.json` 只读副本复用"。
-3. `isa_v01_compiler/README.md`：去掉同一处绝对路径表述。
-4. `isa_v01_compiler/tests/test_ref_exec.py`：删除硬编码的共享沙箱向量路径，保留
-   `ISA_V01_RTL_VECTORS` 环境变量与 `__file__` 相对回退（相对回退正好指向仓库内的 `isa_v01_rtl/vectors`）。
-
-### 4.3 RTL lint / test（用自己的 `vectors/`）
-
-```sh
-make -C isa_v01_rtl lint
-make -C isa_v01_rtl test      # spec + lint + vectors + Verilator build + 10 cases
-```
-
-```
-verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts ... rtl/isa_v01_top.sv
-- Verilator: Built from 0.423 MB sources in 11 modules ... Walltime 0.043 s
-=> LINT_EXIT=0（0 warning）
-```
-
-`make test` 结果（**未**把 `VECTORS` 指向编译器目录，使用原型自带的 10 个 case）：
-
-| case | 结果 | cycles |
-| :--- | :--- | ---: |
-| `gemm_8x8x8` | PASS | 1096 |
-| `gemv_1x8x8` | PASS | 144 |
-| `accum_4x4x4` | PASS | 332 |
-| `dependency_2pkt` | PASS | 2188 |
-| `dep_unsatisfied` | PASS | 8000 |
-| `oob_desc` | PASS | 5 |
-| `attn_decode_d8_s8` | PASS | 299 |
-| `attn_s1` | PASS | 61 |
-| `attn_dep_chain` | PASS | 595 |
-| `attn_oob` | PASS | 5 |
-
-`10 case(s), 0 failure(s)`，`TEST_EXIT=0`。
-
-### 4.4 模拟器跑编译器的 8 个向量
-
-```sh
-make -C isa_v01_rtl sim                       # 编译 build/obj_dir/isa_v01_sim
-./isa_v01_rtl/build/obj_dir/isa_v01_sim isa_v01_compiler/vectors
-```
-
-testbench 对每个 case 读取 `mem/desc/pkt/expect/meta`，把**每个声明的输出 region 逐 word** 与
-`expect.hex` 比较，同时校验 `error`/`error_code`/`done_bitmap`/`idle`/`fe_state`
-（`isa_v01_rtl/tb/tb_isa_v01.cpp` 第 393–397 行的 `got != c.expect[idx]` 判定）。
-因此 `[PASS]` 即"该 case 的所有输出 word 与 `expect.hex` 完全一致"。
-
-| case | 结果 | cycles | expect 词数 / 包数 |
-| :--- | :--- | ---: | :--- |
-| `attn_h0` | PASS | 2266 | 64 / 8 |
-| `ffn_down_n0_k0` | PASS | 1252 | 8 / 8 |
-| `ffn_down_n0_k64` | PASS | 1252 | 8 / 8 |
-| `ffn_up_n0_k0` | PASS | 1236 | 8 / 8 |
-| `logits_n0_k0` | PASS | 1236 | 8 / 8 |
-| `o_proj_n0_k0` | PASS | 1252 | 8 / 8 |
-| `qkv_n0_k0` | PASS | 1236 | 8 / 8 |
-| `qkv_n184_k0` | PASS | 1236 | 8 / 8 |
-
-`8 case(s), 0 failure(s)`，`SIM_RUN_EXIT=0` → **8/8 与 `expect.hex` 一致**。
-
-### 4.5 编译器单元测试
-
-```sh
-python -B -m unittest discover -s isa_v01_compiler/tests -t .
-```
-
-```
-...............................................................................
-Ran 79 tests in 0.825s
-OK            # EXIT=0
-```
-
-作为交叉验证，同一套测试在 pytest 下为 `79 passed, 18 subtests passed`（18 个 subtests 来自
-`RtlVectorParityTest`，它用 `ref_exec` 重放仓库内 `isa_v01_rtl/vectors/` 的 10 个 RTL case，逐位对齐 RTL；
-`isa_v01_compiler/vectors/` 的 8 个 case 则由上面的 Verilator 模拟器直接验证 —— 两个方向都覆盖到了）。
-
----
-
-## 5. Gate 明细
-
-### 5.1 汇总
-
-| 状态 | 数量 | 结论 |
-| :--- | ---: | :--- |
-| PASS | 28 | 覆盖许可证/AGPL、敏感信息、大文件与构建产物、社区规范、测试门禁、git 卫生、Actions 结构 |
-| WARN | 2 | 见 5.3（1 项为既定待评审项，1 项为报告文件自身的未提交状态） |
-| FAIL | 0 | 无阻塞 |
-| SKIP | 0 | `--require-prototypes` 下两个原型都在场，无 SKIP 掩盖 |
-
-关键 PASS：
-
-| 检查 | 结果 |
+| 命令 | 结果 |
 | :--- | :--- |
-| `root-license` | Apache-2.0，`sha256=4c9b6804…f8796d` |
-| `prototype-license:isa_v01_rtl` / `:isa_v01_compiler` | 各自 `LICENSE` → Apache-2.0（与根许可证一致，无版本冲突 WARN） |
-| `agpl-scan` / `agpl-documentation` | 653 文件零 AGPL 文本/头；`docs/third_party_licenses.md` 政策标记齐全 |
-| `secret-scan` | 622 个文本文件，**0 命中**（修复前有 2 处个人绝对路径） |
-| `artifact-scan` | 0 个被跟踪的构建产物 |
-| `gitignore-coverage` | 83 条规则，覆盖构建产物/归档/wheel/内核对象/`.env` |
-| `isa_v01_rtl-toolchain` | Verilator 5.32 + make 可用 |
-| `isa_v01_rtl-lint` / `-test` | 均 PASS（gate 内部重跑） |
-| `isa_v01_compiler` | `python -m pytest -q`，`79 passed, 18 subtests passed` |
-| `workflow-permissions` | `ci.yml` 已声明显式 `permissions` |
+| `python -B -m unittest discover -s isa_v02_compiler/tests -t .` | **`Ran 118 tests in 1.1s ... OK`** |
+| `make -C isa_v02_rtl lint` | PASS（0 warning） |
+| `make -C isa_v02_rtl test` | `12 case(s), 0 failure(s)`；`gemm_8x8x8` 522、`overlap_gemm_attn` 522（ovlp 292）、`overlap_attn_gemm` 528（ovlp 286） |
+| `make -C isa_v02_rtl sim` + `isa_v01_sim isa_v02_compiler/vectors` | `8 case(s), 0 failure(s)`（`ffn_*` 578–580、`qkv_*` 578、`attn_h0` 2266） |
+| v0.1 兼容 | `V01ReplayTest` 通过：v0.1 的 644 包镜像在 v0.2 执行器上逐位重放一致 |
 
-### 5.2 已消除的 4 个 FAIL（第 1 轮）
+详细指标（精度、周期模型、A/B 对比）见 [V0.2_RELEASE_NOTES.md](V0.2_RELEASE_NOTES.md)。
 
-| FAIL | 根因 | 处置 |
+## 6. Gate 明细
+
+### 6.1 覆盖范围
+
+`publish_gate/prepublish_gate.py` 的检查项固定针对仓库根、`isa_v01_rtl/`、`isa_v01_compiler/`、
+`.github/`、许可证与敏感信息。本轮修复了 v0.2 引入的两类阻塞：
+
+| 问题 | 处置 |
+| :--- | :--- |
+| `secret-scan` 命中 `isa_v02_rtl/README.md` 4 处、`isa_v02_compiler/tests/test_ref_exec.py` 1 处个人绝对路径 | 改为仓库内相对路径（`isa_v02_rtl/vectors`、`isa_v01_rtl/vectors`），并保留 `ISA_V01_RTL_VECTORS` 覆盖 |
+| v0.2 两目录缺少许可证 | 各补一份 root Apache-2.0 `LICENSE`（gate 不校验 v0.2，但公共仓库需要） |
+
+### 6.2 gate **不**覆盖 v0.2（分别报告，未放宽）
+
+- gate 的 `prototype-license`、`isa_v01_rtl-toolchain`、`isa_v01_rtl-lint/-test`、
+  `isa_v01_compiler` 四项都**只**指向 v0.1 目录；`isa_v02_rtl/` 与 `isa_v02_compiler/` 没有对应检查。
+- 也就是说：**gate 的 PASS 只证明 v0.1 通过**。v0.2 的证据仅来自 5.2 节的手工命令。
+- 没有为了通过而放宽任何检查：没有加 `--skip-tests`，没有改 gate 代码或参数，
+  没有把 v0.2 目录塞进 v0.1 的检查路径。
+- 建议：把 v0.2 纳入门禁（许可证 + 118 tests + 12 RTL case），否则公共仓库里 v0.2 处于"无门禁"状态。
+
+## 7. 剩余 warning
+
+| WARN | 证据 | 结论 |
 | :--- | :--- | :--- |
-| `prototype-license:isa_v01_rtl` | 原型目录无许可证文件、无 SPDX 头 | 新增 `isa_v01_rtl/LICENSE`（Apache-2.0） |
-| `prototype-license:isa_v01_compiler` | 同上 | 新增 `isa_v01_compiler/LICENSE`（Apache-2.0） |
-| `secret-scan` | `isa_v01_rtl/README.md:479`、`isa_v01_compiler/tests/test_ref_exec.py:200` 含共享沙箱个人路径 | 改为仓库内相对路径 / 说明 |
-| `isa_v01_compiler` | gate 从 `isa_v01_compiler/` 内部执行 `unittest discover -s . -t .`，无法 import 顶层包 `isa_v01_compiler`（`ModuleNotFoundError`） | 安装 pytest 后 gate 改用 `python -m pytest -q`（pytest 按 `__init__.py` 链把仓库根放入 `sys.path`），79 tests 通过；**仓库依赖未新增** |
+| `size-thresholds` | `fpga/zcu102/fixtures/smoke_high_ddr_stitch/image.bin` **18.77 MiB（tracked）**；另加未跟踪的本地 `github_ready.bundle` / `github_ready.zip` | 接受：均远低于 50 MiB 警告线与 100 MiB 硬限；两个交付物被 `.gitignore`（`*.zip`、`*.bundle`）覆盖，不进发布历史。建议见下 |
+| `worktree-status` | 取决于运行时机 | 最终一轮在干净树上运行，为 PASS |
 
-### 5.3 剩余 WARN
+18.77 MiB fixture 的建议（未执行）：设单文件 ≤20 MiB 预算；出现第二个 ≥5 MiB fixture 时改 release asset /
+Hugging Face；仅在接近 50 MiB 时才考虑 LFS；在 `docs/` 记录 provenance。
 
-| WARN | 证据 | 评审结论 |
-| :--- | :--- | :--- |
-| `size-thresholds` | `18.77 MiB — fpga/zcu102/fixtures/smoke_high_ddr_stitch/image.bin (tracked)` | **保留**（低于 GitHub 50 MiB 警告线、远低于 100 MiB 硬限；FPGA smoke 需要该 fixture）。见第 6 节 |
-| `worktree-status` | `M publish_gate/GATE_REPORT.md` | **预期**：gate 每次运行都会重写自己的报告文件。该文件随本报告的提交一并入库；提交后再跑一次 gate 该 WARN 即消失（第 8 节的确认步骤） |
+## 8. 未覆盖风险
 
----
+1. **v0.2 无门禁**（最高优先级）：见 6.2。v0.2 的正确性目前依赖手工命令，CI 不会回归它。
+2. **未做综合/时序**：所有周期数字来自 Verilator 功能仿真；Vivado 综合、140/160 MHz 时序收敛、
+   ZCU102 上板、`runtime/driver` 内核模块均未验证。
+3. **ATTN 未流水、同引擎顺序发射、host step 仍是软件语义**：v0.2 只解决 GEMM 流水与两引擎并行，
+   `attn_h0` 仍 2266 cycles；LayerNorm/残差/量化/拷贝不在 ISA 里。
+4. **v0.2 与原型的包名差异**：上游 v0.2 编译器是 `isa_v01_compiler` 的 drop-in 替换，本仓库为共存把
+   import 改名为 `isa_v02_compiler`（13 个文件，仅包名）；其余逻辑逐字节未改。
+5. **Verilator 版本覆盖**：只实测 5.032；CI 模板声明的 5.054 与下限 5.026 未实测。
+6. **精度数字是随机权重、单层、batch=1**：不代表训练后模型的精度；见发布说明第 3 节。
+7. **secret 扫描只覆盖工作树**：未做全历史扫描；历史由 upstream 提供。
+8. **未运行的既有检查**：`make build`、`make -C runtime test`、`make docs`、`make -C rtl/sim lint smoke`、
+   140 MHz 基线 `make sim` —— 这些目录本次零改动，由仓库既有三条 CI pipeline 保证。
+9. **`requirements-dev.txt` 未进 `pyproject.toml` extra**：避免改打包元数据，两处需人工保持同步。
+10. **Windows / WSL2**：未验证；平台结论仍是 Linux 原生支持。
 
-## 6. 剩余 warning：18.77 MiB fixture
+## 9. 推送记录（用户已授权，本轮已执行）
 
-- **对象**：`fpga/zcu102/fixtures/smoke_high_ddr_stitch/image.bin`，18.77 MiB，**已被跟踪**（不是本次导入引入）。
-- **为什么不是 FAIL**：gate 只在 `>= 50 MiB` 警告、`>= 100 MiB` 判 FAIL。18.77 MiB 只触发 `>= 5 MiB` 的提示级 WARN。
-- **为什么保留**：ZCU102 的 `smoke_high_ddr_stitch` 需要这份预置镜像才能在无 Vivado/无权重的情况下复现 smoke；
-  移出后会破坏"clone 即可跑"的复现路径。
-- **风险**：GitHub 会对 50 MiB 以上文件告警，大 blob 永久留在历史里会放慢 clone。
-- **建议（未执行）**：
-  1. 给它设体积预算：单个 fixture ≤ 20 MiB，新增同类文件先评估；
-  2. 若后续出现第二个 ≥5 MiB fixture，改为 release asset / Hugging Face 并在测试里按需下载；
-  3. 只有当一个文件接近 50 MiB 或需要多个大文件时才引入 Git LFS（LFS 有配额与 clone 成本）；
-  4. 在 `docs/` 记录 provenance 与许可证，满足 gate 的 provenance 提示。
-- 该 WARN 在每次 gate 运行中都会**继续出现**，直到文件被移出或显式豁免；这是已知且被接受的遗留项。
+| 项 | 值 |
+| :--- | :--- |
+| Remote | `origin` = `https://github.com/zhtqq325/OpenNPU` |
+| 命令 | `git push -u origin isa-v0.2` |
+| 模式 | 新分支普通推送；**未** force、**未**推 `main`、未建 tag/release |
+| 结果 | 见文末提交摘要（失败则原样记录错误，不重试、不换 remote） |
 
----
+只推 `isa-v0.2` 一个 ref；`main`（`992b9c2`）与既有 `github-ready`（`f7da51e`）保持原样。
 
-## 7. 未覆盖风险
+## 10. 交付物
 
-1. **gate 的 pytest 依赖未进仓库**：`isa_v01_compiler` 的测试在"无 pytest"环境会退回
-   `unittest discover -s . -t .`，从该目录内执行会因 `ModuleNotFoundError: No module named
-   'isa_v01_compiler'` 失败（本次第 1 轮 gate 已实测 exit 1）。仓库文档给出的命令
-   `python -B -m unittest discover -s isa_v01_compiler/tests -t .`（在仓库根执行）是通过的。
-   `publish_gate/github/isa_v01_gate.yml` 模板**没有**安装 pytest，若直接照搬到 CI，该 job 会在
-   原型测试项失败。按"不引入仓库未声明依赖"的要求，本次未改依赖文件；采纳模板时需二选一：
-   在 gate job 里 `pip install pytest`，或把原型测试组织成可从父目录 import 的形式。
-2. **未运行的既有检查**：`make build`、`make -C runtime test`、`make docs`、
-   `make -C rtl/sim lint smoke`、`make sim`（140 MHz 基线）本次未跑 —— 任务范围限定在四个原型目录
-   与 gate；这些目录本次**零改动**，它们的状态仍由仓库既有三条 CI pipeline 保证。
-3. **硬件/工具链侧未验证**：Vivado 比特流综合与实现、`runtime/driver` 内核模块
-   （需 Linux 5.15+ ARM64 头）、ZCU102 上板实测、`benchmarks/receipts` 榜单复算均未执行。
-4. **Verilator 版本覆盖**：只实测了 5.032（满足 `>=5.026`）；CI 模板声明的 5.054 未实测，
-   5.026 下限也未实测。
-5. **平台覆盖**：仅 Linux x86_64 + Python 3.11。Windows（仅 compile/verify）与 WSL2/Docker 路径未验证。
-6. **许可证结论不是法务意见**：两个原型目录的 `LICENSE` 是根 Apache-2.0 的复制，未逐文件加 SPDX 头；
-   第三方/权重政策仅由 gate 做文档级检查，需版权持有人最终确认。
-7. **secret 扫描只覆盖工作树**：历史提交未做全历史扫描（未用 `git filter-repo`/gitleaks）；
-   仓库既有的历史未被本次改动触碰。建议上传前另开一次历史扫描。
-8. **向量被 force-add**：`vectors/` 在两个原型 `.gitignore` 中仍被忽略，若日后有人用
-   `git add -A` 重生成后再提交，可能出现"已跟踪但被忽略"的困惑；建议后续把原型 `.gitignore`
-   拆成 `build/` 与 `vectors/` 两条并显式说明。
-9. **未做的事**：没有改版本号、没有改 README 主文档、没有改 `pyproject.toml`、没有建 tag。
+| 文件 | 说明 |
+| :--- | :--- |
+| `GITHUB_READY_REPORT.md` | 本报告（已提交） |
+| `V0.2_RELEASE_NOTES.md` | v0.2 发布说明：GQA+KV int8 精度、RTL 1390→1034 / 1096→522 / 0.991 MAC/cyc、周期模型、未覆盖项 |
+| `github_ready.bundle` | `git bundle create github_ready.bundle isa-v0.2`（自包含历史，已用 `git clone` 验证） |
+| `github_ready.zip` | `git archive --format=zip --prefix=OpenNPU-isa-v0.2/ isa-v0.2`（单棵树快照，无构建产物） |
+| `publish_gate/GATE_REPORT.md` | gate 原始报告（每轮重写，已提交最终版） |
 
----
-
-## 8. 上传步骤（**仅文档，本次全部未执行**）
-
-> `origin` 当前指向 `https://github.com/zhtqq325/OpenNPU.git`。**不要向该 upstream 直接 push**。
-
-1. 本地复核产物：
-   ```sh
-   git status --short                 # 期望：空
-   git log --oneline main..github-ready
-   git diff --stat main..github-ready
-   ./publish_gate/prepublish_gate.sh . --strict --require-prototypes   # 期望 exit 0
-   ```
-2. 决定目标：推送到 **自己的 fork** 或**新建的空仓库**（不要是 upstream）。
-3. 添加一个明确的远端名并只推分支（不推 tag、不 force）：
-   ```sh
-   git remote add fork https://github.com/<your-account>/OpenNPU.git
-   git push fork github-ready          # 首次可用 -u
-   ```
-4. 在 GitHub UI 上从 `github-ready` 向 `main` 开 PR，PR 描述里贴 gate 摘要与本报告路径。
-5. 在仓库设置里开启：Secret scanning + Push protection、Dependabot alerts、branch protection
-   （要求 CI 三条 pipeline 通过）。
-6. 采纳 gate 模板（可选、单独 PR）：`cp publish_gate/github/isa_v01_gate.yml .github/workflows/`
-   —— 采纳前先按第 7 节第 1 条处理 pytest 依赖。
-7. 打 tag / 建 release 属于独立决定：本次**未**创建任何 tag 或 release。
-8. 若第 4.2 节的 18.77 MiB fixture 需要外置，在 PR 阶段单独提交，不要与本组装混在一起。
-
----
-
-## 9. 复现命令清单
-
-```sh
-# 环境
-sudo apt-get install -y build-essential verilator          # Verilator 5.032 (>=5.026)
-uv python install 3.11 && python3.11 -m venv .venv311
-.venv311/bin/pip install numpy==2.4.6 pytest               # numpy 与 requirements-host.txt 一致
-
-# 门禁
-PYTHON=.venv311/bin/python ./publish_gate/prepublish_gate.sh . --strict --require-prototypes
-
-# RTL（自带向量，勿指向编译器目录）
-make -C isa_v01_rtl lint
-make -C isa_v01_rtl test
-
-# RTL 模拟器跑编译器向量（8 case）
-make -C isa_v01_rtl sim
-./isa_v01_rtl/build/obj_dir/isa_v01_sim isa_v01_compiler/vectors
-
-# 编译器单测
-python -B -m unittest discover -s isa_v01_compiler/tests -t .
-```
-
----
-
-## 10. 合规声明
-
-- 未修改 `/home/trae/opennpu/`（只读复制）。
-- 未推送、未上传、未调用 GitHub API、未创建 tag/release、未登录任何远程。
-- 冻结的 `rtl/`、`rtl_160m/`、`benchmarks/receipts/`、`release/` 以及 `runtime/`、`python/` 零改动。
-- 未引入仓库未声明的依赖（pytest/numpy 仅装在本地 venv，未进 `requirements-*.txt`）。
-- gate 报告原件：[publish_gate/GATE_REPORT.md](publish_gate/GATE_REPORT.md)。
+- 未修改共享源目录 `~/opennpu/`（只读 `cp -a`）。
+- 冻结的 `rtl/`、`rtl_160m/`、`benchmarks/receipts/`、`release/`、`runtime/`、`python/` 零改动。
+- 依赖只来自 `requirements-dev.txt` + 系统包（build-essential、verilator），未引入未声明依赖。
