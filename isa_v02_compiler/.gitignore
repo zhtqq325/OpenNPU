@@ -1,0 +1,5 @@
+# generated artifacts (regenerate with `python3 -m isa_v02_compiler all`)
+build/
+vectors/
+__pycache__/
+*.pyc

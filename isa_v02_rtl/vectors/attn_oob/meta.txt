@@ -1,0 +1,7 @@
+name=attn_oob
+pkt_count=2
+expect_error=1
+expect_error_code=6
+expect_done_mask=0x0010
+expect_idle=1
+max_run=200000

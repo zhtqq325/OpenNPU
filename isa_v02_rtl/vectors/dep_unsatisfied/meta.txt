@@ -1,0 +1,13 @@
+name=dep_unsatisfied
+pkt_count=3
+expect_error=0
+expect_error_code=0
+expect_done_mask=0x0006
+expect_idle=0
+max_run=8000
+expect_final_fe_state=4
+region=0x1000:64
+region=0x3000:64
+watch=0x3000:64:1:2
+forbid_region=0x4000:64
+min_dep_stall=100

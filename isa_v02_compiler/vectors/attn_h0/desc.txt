@@ -1,0 +1,6 @@
+# attn_h0  segment 24: s024
+# packets=4 est_cycles=2292
+pkt[0] attn_h0: ATTN q=0xa400 k=0xa000 v=0xa200 o=0xa4c0 d=16 s=8 sk=64 sv=64 accum=0 dep=0x0000 token=1
+pkt[1] attn_h1: ATTN q=0xa410 k=0xa010 v=0xa210 o=0xa500 d=16 s=8 sk=64 sv=64 accum=0 dep=0x0000 token=2
+pkt[2] attn_h2: ATTN q=0xa420 k=0xa020 v=0xa220 o=0xa540 d=16 s=8 sk=64 sv=64 accum=0 dep=0x0000 token=3
+pkt[3] attn_h3: ATTN q=0xa430 k=0xa030 v=0xa230 o=0xa580 d=16 s=8 sk=64 sv=64 accum=0 dep=0x0000 token=4

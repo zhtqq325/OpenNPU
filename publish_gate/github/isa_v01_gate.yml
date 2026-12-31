@@ -36,7 +36,10 @@ jobs:
       - name: Install Python dependencies
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install -e . numpy onnx pillow
+          python3 -m pip install -e . onnx pillow
+          # Declares pytest (pinned); the gate needs it to run the
+          # isa_v01_compiler suite from inside that directory.
+          python3 -m pip install -r requirements-dev.txt
 
       - name: Show toolchain
         run: |

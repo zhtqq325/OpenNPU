@@ -1,0 +1,13 @@
+name=attn_dep_chain
+pkt_count=3
+expect_error=0
+expect_error_code=0
+expect_done_mask=0x000e
+expect_idle=1
+max_run=200000
+region=0x1000:16
+region=0x5000:8
+region=0x3000:16
+watch=0x5000:8:1:2
+watch=0x3000:16:2:3
+min_dep_stall=100

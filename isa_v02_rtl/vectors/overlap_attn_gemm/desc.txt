@@ -1,0 +1,5 @@
+desc[0] ATTN base_q=16384 base_k=16640 base_v=16896 base_o=20480 d=8 s=8 stride_k=8 stride_v=8
+desc[1] base_a=0 base_b=2048 base_c=4096 m=8 n=8 k=8 stride_a=8 stride_b=8 stride_c=32
+pkt[0] opcode=0x02 flags=0x00 desc=0 dep=0x0000 token=1
+pkt[1] opcode=0x01 flags=0x00 desc=1 dep=0x0000 token=2
+attn scores=[-6639, -15673, 3756, -25733, -11947, 9037, 915, 17174] weights=[3697, 1200, 12905, 390, 1979, 27319, 10050, 65536] sum=123076 O=[26, -25, -18, 90, -56, -6, 73, -60]

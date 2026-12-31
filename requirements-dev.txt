@@ -1,0 +1,18 @@
+# Test-only dependencies for the ISA v0.1/v0.2 prototype suites and the publish gate.
+#
+# Install with:
+#   python3 -m pip install -r requirements-dev.txt
+#
+# This file intentionally does NOT pull the host/recipe stack (torch, onnx,
+# transformers, ...) that lives in requirements-host.txt: the prototype tests
+# and publish_gate/prepublish_gate.sh only need NumPy and pytest, so the gate
+# job stays fast. Where a pin overlaps with requirements-host.txt the versions
+# are identical (numpy==2.4.6).
+#
+# pytest is required, not optional: publish_gate runs the isa_v01_compiler
+# suite from inside isa_v01_compiler/ and falls back to
+# `unittest discover -s . -t .`, which cannot import the top-level package
+# (ModuleNotFoundError: No module named 'isa_v01_compiler'). With pytest the
+# gate runs `python -m pytest -q` and all 79 v0.1 tests pass.
+numpy==2.4.6
+pytest==9.1.1

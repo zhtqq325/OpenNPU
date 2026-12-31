@@ -1,0 +1,10 @@
+# qkv_n0_k0  segment 0: s000
+# packets=8 est_cycles=614
+pkt[0] qkv.n0.k0: GEMM a=0xa640 b=0x0000 c=0xa780 m=1 n=8 k=8 sa=64 sb=192 sc=768 accum=0 dep=0x0000 token=1
+pkt[1] qkv.n0.k8: GEMM a=0xa648 b=0x0600 c=0xa780 m=1 n=8 k=8 sa=64 sb=192 sc=768 accum=1 dep=0x0002 token=2
+pkt[2] qkv.n0.k16: GEMM a=0xa650 b=0x0c00 c=0xa780 m=1 n=8 k=8 sa=64 sb=192 sc=768 accum=1 dep=0x0004 token=3
+pkt[3] qkv.n0.k24: GEMM a=0xa658 b=0x1200 c=0xa780 m=1 n=8 k=8 sa=64 sb=192 sc=768 accum=1 dep=0x0008 token=4
+pkt[4] qkv.n0.k32: GEMM a=0xa660 b=0x1800 c=0xa780 m=1 n=8 k=8 sa=64 sb=192 sc=768 accum=1 dep=0x0010 token=5
+pkt[5] qkv.n0.k40: GEMM a=0xa668 b=0x1e00 c=0xa780 m=1 n=8 k=8 sa=64 sb=192 sc=768 accum=1 dep=0x0020 token=6
+pkt[6] qkv.n0.k48: GEMM a=0xa670 b=0x2400 c=0xa780 m=1 n=8 k=8 sa=64 sb=192 sc=768 accum=1 dep=0x0040 token=7
+pkt[7] qkv.n0.k56: GEMM a=0xa678 b=0x2a00 c=0xa780 m=1 n=8 k=8 sa=64 sb=192 sc=768 accum=1 dep=0x0080 token=8

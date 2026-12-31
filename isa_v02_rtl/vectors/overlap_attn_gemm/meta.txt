@@ -1,0 +1,10 @@
+name=overlap_attn_gemm
+pkt_count=2
+expect_error=0
+expect_error_code=0
+expect_done_mask=0x0006
+expect_idle=1
+max_run=200000
+region=0x5000:8
+region=0x1000:64
+min_overlap=200
