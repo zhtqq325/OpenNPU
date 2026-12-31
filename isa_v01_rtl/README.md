@@ -475,8 +475,9 @@ the word, and the LUT is compared entry by entry. Currently 96 entries are
 validated. The spec is therefore safe for the compiler-side tasks to consume
 without re-deriving bit positions.
 
-A copy of this whole prototype (including `spec/` and the generated `vectors/`)
-is placed at `/home/trae/opennpu/isa_v01_rtl/` for downstream compiler work.
+This prototype lives in-tree at `isa_v01_rtl/` (including `spec/` and the
+generated `vectors/`); the compiler prototype consumes the same contract through
+its read-only copy in `isa_v01_compiler/spec/isa_v01.json`.
 
 ---
 

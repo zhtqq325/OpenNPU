@@ -196,10 +196,9 @@ class RtlVectorParityTest(unittest.TestCase):
     def _root() -> Path | None:
         env = os.environ.get("ISA_V01_RTL_VECTORS")
         candidates = [Path(env)] if env else []
-        candidates += [
-            Path("/home/trae/opennpu/isa_v01_rtl/vectors"),
-            Path(__file__).resolve().parents[2] / "isa_v01_rtl" / "vectors",
-        ]
+        candidates.append(
+            Path(__file__).resolve().parents[2] / "isa_v01_rtl" / "vectors"
+        )
         for candidate in candidates:
             if (candidate / "gemm_8x8x8" / "meta.txt").is_file():
                 return candidate

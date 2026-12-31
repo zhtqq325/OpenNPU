@@ -6,7 +6,7 @@ Python 参考执行器把这段码流跑出结果、对齐 PyTorch/NumPy 的 flo
 
 契约来自 `isa_v01_rtl/spec/isa_v01.json`（本目录 `spec/isa_v01.json` 是一份
 **只读副本**，逐字节一致；`isa.verify_against_spec()` 会逐项比对）。本目录
-**不修改** `isa_v01_rtl/`、`/home/trae` 共享目录或仓库任何已有文件，也**没有
+**不修改** `isa_v01_rtl/` 或仓库任何已有文件，也**没有
 新增任何 opcode**：只有 NOP / GEMM / ATTN。
 
 ---
