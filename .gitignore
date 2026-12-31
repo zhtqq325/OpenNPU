@@ -98,6 +98,7 @@ modules.order
 *.tar.gz
 *.tgz
 *.whl
+*.bundle
 
 # ---------------------------------------------------------------------------
 # FPGA build products (keep intentionally published bitstreams in releases)
