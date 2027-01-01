@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenNPU v0.2 · 架构与实现可视化</title>
+<style>
+:root{
+  color-scheme:light;
+  --surface:#F7F7F8; --surface-muted:#EFEFF2; --text:#171717; --text-muted:#52525B;
+  --border:rgba(23,23,23,.12);
+  --brand:#4B3FE3; --brand-soft:#F2F7FF; --brand-soft-strong:#E5EAFF; --brand-text:#1A1759;
+  --s1:#3C2ECA; --s2:#A9AEFF; --s3:#6F6FFF; --s4:#22A5F7;
+  --accent:#27D2BF; --accent-soft:#EAFBF8; --accent-text:#0F766E;
+  --warn:#EFAA17; --danger:#E8463A;
+  --r:8px; --r-card:12px;
+  --font:"PingFang SC","SF Pro Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{ color-scheme:dark;
+    --surface:#171717; --surface-muted:#262626; --text:#E5E5E5; --text-muted:#A1A1AA;
+    --border:rgba(229,229,229,.12);
+    --brand:#6054F1; --brand-soft:#1A1759; --brand-soft-strong:#3C2ECA; --brand-text:#CFD8FF;
+    --s1:#4B3FE3; --s3:#6F6FFF; --s4:#22A5F7;
+    --accent-soft:#123F3C; --accent-text:#CCFBF1;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--text);font:400 15px/1.65 var(--font)}
+.wrap{max-width:1060px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:26px;line-height:1.3;margin:0 0 6px}
+h2{font-size:19px;margin:44px 0 4px;padding-top:20px;border-top:1px solid var(--border)}
+h2 .no{color:var(--brand);font-family:var(--mono);font-size:14px;margin-right:8px}
+.sub{color:var(--text-muted);font-size:13px;margin:0 0 16px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
+.badge{font:500 12px/1 var(--mono);padding:7px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand-text);border:1px solid var(--border)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);padding:18px;margin-top:14px}
+.note{font-size:12.5px;color:var(--text-muted)}
+.tag{display:inline-block;font:600 11px/1 var(--mono);padding:3px 7px;border-radius:5px;margin-left:6px;vertical-align:1px}
+.tag.m{background:var(--brand-soft-strong);color:var(--brand-text)}
+.tag.e{background:var(--accent-soft);color:var(--accent-text)}
+.tag.r{background:var(--surface-muted);color:var(--text-muted)}
+/* arch diagram */
+svg text{font-family:var(--font)}
+/* gantt */
+.gctl{display:flex;align-items:center;gap:10px;margin:6px 0 10px;flex-wrap:wrap}
+.segbtn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 14px;font:500 13px var(--font);cursor:pointer}
+.segbtn.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.gsum{font:500 13px var(--mono);color:var(--text-muted)}
+.gwrap{position:relative}
+.gsvg{width:100%;height:96px;display:block}
+.tip{position:fixed;pointer-events:none;background:var(--text);color:var(--surface);font:500 12px/1.5 var(--mono);padding:8px 10px;border-radius:8px;opacity:0;transition:opacity .08s;z-index:9;white-space:pre}
+/* bars */
+.bar-row{display:grid;grid-template-columns:190px 1fr 92px;gap:12px;align-items:center;margin:9px 0}
+.bar-label{font-size:13.5px}
+.bar-label small{display:block;color:var(--text-muted);font-size:11.5px}
+.bar-track{background:var(--surface-muted);border-radius:6px;height:22px;position:relative;overflow:hidden}
+.bar-fill{position:absolute;inset:0 auto 0 0;background:var(--s1);border-radius:6px}
+.bar-fill.a{background:var(--accent)}
+.bar-val{font:600 13px var(--mono);text-align:right}
+.steps{display:flex;gap:0;margin-top:14px;flex-wrap:wrap}
+.step{flex:1 1 150px;min-width:140px;position:relative;padding:14px 12px 12px;border:1px solid var(--border);background:var(--surface);border-radius:10px;margin-right:26px;margin-bottom:8px}
+.step:last-child{margin-right:0}
+.step:before{content:"";position:absolute;right:-26px;top:50%;width:26px;height:2px;background:var(--border)}
+.step:last-child:before{display:none}
+.step .sn{font:700 12px var(--mono);color:var(--brand)}
+.step .st{font-weight:600;font-size:14px;margin:2px 0 4px}
+.step .sd{font-size:12px;color:var(--text-muted);line-height:1.5}
+.step.done{border-color:var(--brand);background:var(--brand-soft)}
+.step.now{border-color:var(--accent)}
+.stk{display:inline-block;font:600 10px/1 var(--mono);padding:2px 6px;border-radius:4px;margin-left:4px;vertical-align:1px}
+.stk.d{background:var(--brand-soft-strong);color:var(--brand-text)}
+.stk.n{background:var(--accent-soft);color:var(--accent-text)}
+footer{margin-top:52px;padding-top:16px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-muted)}
+footer code{font-family:var(--mono);font-size:12px}
+.scroller{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>OpenNPU v0.2 · 芯片架构与实现可视化</h1>
+<p class="sub">教学级 NPU：int8 GEMM + 单 query 融合注意力，64B 微包 ISA，64KB 统一存储。数据来源见页脚标注。</p>
+<div class="badges">
+  <span class="badge">ISA v0.2 · 64B 包 + 16×128b 描述符</span>
+  <span class="badge">GEMM int8×int8→int32 · tile 8×8×8</span>
+  <span class="badge">ATTN D≤16 · S≤16 · 定点 softmax LUT</span>
+  <span class="badge">SRAM/BRAM 64KB · 双引擎并发</span>
+</div>
+
+<h2><span class="no">01</span>架构框图</h2>
+<p class="sub">主机 → 前端（包队列 / 描述符表 / 记分板）→ 双引擎 → 统一存储。GEMM 与 ATTN 可并发，写口仲裁 GEMM 优先。</p>
+<div class="card">
+<svg viewBox="0 0 1000 330" width="100%" role="img" aria-label="OpenNPU architecture diagram">
+  <defs>
+    <marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="var(--text-muted)"/>
+    </marker>
+    <marker id="arb" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="var(--brand)"/>
+    </marker>
+  </defs>
+  <!-- host -->
+  <rect x="10" y="120" width="130" height="90" rx="10" fill="var(--surface-muted)" stroke="var(--border)"/>
+  <text x="75" y="158" text-anchor="middle" font-size="15" font-weight="600" fill="var(--text)">Host</text>
+  <text x="75" y="180" text-anchor="middle" font-size="11.5" fill="var(--text-muted)">预载 / 读回</text>
+  <text x="75" y="196" text-anchor="middle" font-size="11.5" fill="var(--text-muted)">字口 32b</text>
+  <!-- FE -->
+  <rect x="205" y="55" width="240" height="220" rx="12" fill="var(--brand-soft)" stroke="var(--brand)" stroke-width="1.5"/>
+  <text x="325" y="82" text-anchor="middle" font-size="15" font-weight="700" fill="var(--brand-text)">前端 Frontend</text>
+  <rect x="225" y="98" width="200" height="42" rx="7" fill="var(--surface)" stroke="var(--border)"/>
+  <text x="325" y="116" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">包队列 ×8</text>
+  <text x="325" y="132" text-anchor="middle" font-size="11" fill="var(--text-muted)">64B/包 · opcode+desc_idx</text>
+  <rect x="225" y="150" width="200" height="42" rx="7" fill="var(--surface)" stroke="var(--border)"/>
+  <text x="325" y="168" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">描述符表 ×16（128b）</text>
+  <text x="325" y="184" text-anchor="middle" font-size="11" fill="var(--text-muted)">GEMM/ATTN 共用 · kind 位</text>
+  <rect x="225" y="202" width="200" height="42" rx="7" fill="var(--surface)" stroke="var(--border)"/>
+  <text x="325" y="220" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">记分板 ×16 token</text>
+  <text x="325" y="236" text-anchor="middle" font-size="11" fill="var(--text-muted)">dep_mask 依赖就绪</text>
+  <!-- GEMM -->
+  <rect x="520" y="60" width="230" height="95" rx="10" fill="var(--brand-soft-strong)" stroke="var(--brand)" stroke-width="1.5"/>
+  <text x="635" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="var(--brand-text)">GEMM 引擎</text>
+  <text x="635" y="108" text-anchor="middle" font-size="11.5" fill="var(--brand-text)">MAC 阵列 8×8 · int8→int32</text>
+  <text x="635" y="126" text-anchor="middle" font-size="11.5" fill="var(--brand-text)">MAC_J=1/8 可宽可窄</text>
+  <text x="635" y="144" text-anchor="middle" font-size="11" fill="var(--brand-text)">行代价 max(K,N)（宽路径）</text>
+  <!-- ATTN -->
+  <rect x="520" y="175" width="230" height="95" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <text x="635" y="203" text-anchor="middle" font-size="15" font-weight="700" fill="var(--accent-text)">ATTN 引擎（单 query 融合）</text>
+  <text x="635" y="223" text-anchor="middle" font-size="11.5" fill="var(--accent-text)">QK → exp LUT 定点 softmax → PV</text>
+  <text x="635" y="241" text-anchor="middle" font-size="11.5" fill="var(--accent-text)">D≤16 · S≤16 · 每包一行</text>
+  <text x="635" y="259" text-anchor="middle" font-size="11" fill="var(--accent-text)">与 GEMM 并发互不阻塞</text>
+  <!-- MEM -->
+  <rect x="830" y="55" width="160" height="220" rx="12" fill="var(--surface-muted)" stroke="var(--border)" stroke-width="1.5"/>
+  <text x="910" y="85" text-anchor="middle" font-size="15" font-weight="600" fill="var(--text)">统一存储 64KB</text>
+  <text x="910" y="108" text-anchor="middle" font-size="11.5" fill="var(--text-muted)">字组织 · 单写多读</text>
+  <text x="910" y="126" text-anchor="middle" font-size="11.5" fill="var(--text-muted)">读口 A/B/Q/K + C/host</text>
+  <text x="910" y="144" text-anchor="middle" font-size="11.5" fill="var(--text-muted)">写口仲裁：GEMM&gt;ATTN</text>
+  <rect x="850" y="162" width="120" height="76" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-dasharray="4 3"/>
+  <text x="910" y="184" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)">FPGA: BRAM×6 副本</text>
+  <text x="910" y="200" text-anchor="middle" font-size="11" fill="var(--text-muted)">广播写 · 每副本一读口</text>
+  <text x="910" y="216" text-anchor="middle" font-size="11" fill="var(--text-muted)">6×64KB ≈ 112 BRAM36</text>
+  <text x="910" y="232" text-anchor="middle" font-size="11" fill="var(--text-muted)">（feat/fpga-bram）</text>
+  <!-- edges -->
+  <line x1="140" y1="165" x2="200" y2="165" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="445" y1="130" x2="515" y2="108" stroke="var(--brand)" stroke-width="2.2" marker-end="url(#arb)"/>
+  <line x1="445" y1="200" x2="515" y2="222" stroke="var(--accent)" stroke-width="2.2" marker-end="url(#arb)"/>
+  <line x1="750" y1="108" x2="825" y2="130" stroke="var(--brand)" stroke-width="2.2" marker-end="url(#arb)"/>
+  <line x1="750" y1="222" x2="825" y2="200" stroke="var(--accent)" stroke-width="2.2" marker-end="url(#arb)"/>
+  <text x="480" y="95" font-size="10.5" fill="var(--text-muted)">字节读 A/B</text>
+  <text x="480" y="248" font-size="10.5" fill="var(--text-muted)">字节读 Q/K</text>
+  <text x="762" y="105" font-size="10.5" fill="var(--text-muted)">写 C</text>
+  <text x="762" y="248" font-size="10.5" fill="var(--text-muted)">写 O</text>
+</svg>
+<p class="note">批量解码时 6 个缓冲区通过别名复用塞进 64KB：batch=8 工作集 63488 / 65536 B，零外部 DDR。</p>
+</div>
+
+<h2><span class="no">02</span>解码一步 · 84 段时间线（Gantt）</h2>
+<p class="sub">tiny-decoder-1l（hidden 64 / 4 头 / head_dim 16 / ffn 128 / vocab 128 / seq 8）单步 decode，batch=8：80 个 GEMM 段（每段 m=8 并行 8 行）+ 4 个 ATTN 段（每段 8 行各一包）。<span class="tag m">实测编译器输出</span></p>
+<div class="card">
+  <div class="gctl">
+    <button class="segbtn on" id="b0">基线（MAC_J=1）</button>
+    <button class="segbtn" id="b1">mac8 宽路径预估</button>
+    <span class="gsum" id="gsum"></span>
+  </div>
+  <div class="gwrap scroller"><svg id="gantt" class="gsvg" viewBox="0 0 1000 96" preserveAspectRatio="none"></svg></div>
+  <p class="note" id="gnote">悬停查看每段构成。ATTN 段（青色）与前后 GEMM 段（紫色）由记分板依赖串联。</p>
+</div>
+
+<h2><span class="no">03</span>性能：宽路径与批处理的叠加</h2>
+<p class="sub">左：mac8 分支实测加速比（Verilator）。右：每 token 周期数，从 batch=1 到 batch=8，再叠 mac8 模型预估。</p>
+<div class="card">
+  <div id="bars"></div>
+  <div style="margin-top:18px" id="tokenbars"></div>
+  <p class="note">MACs/cycle：0.99 → 6.75（8×8×8 突发）。叠加项为解析模型预估（GEMM 段按 m·max(n,k)+k+2 重算，未计依赖排空），<b>未经 RTL 实测</b>。</p>
+</div>
+
+<h2><span class="no">04</span>帕累托前沿：这颗芯片在哪</h2>
+<p class="sub">横轴 int8 算力（TOPS，对数），纵轴能效（TOPS/W，对数）。左下为原型区，右上为前沿。<span class="tag r">数量级估算 · 非实测</span></p>
+<div class="card">
+<svg id="pareto" viewBox="0 0 1000 430" width="100%" role="img" aria-label="Pareto frontier scatter"></svg>
+<p class="note">结论：OpenNPU 当前定位是<b>教学 / 原型</b>，不在前沿上。杠杆排序：工艺 &gt; MAC 宽度 &gt; 利用率。虚线为"同架构换工艺"的数量级外推，仅示意。</p>
+</div>
+
+<h2><span class="no">05</span>流片路径 · 五道闸门</h2>
+<p class="sub">从 RTL 到芯片的标准路径；当前进度如实标注。</p>
+<div class="steps">
+  <div class="step done"><span class="sn">①</span><span class="st">RTL 冻结<span class="stk d">基本达成</span></span><div class="sd">isa-v0.2 基线 + 3 个特性分支（batch8 / mac8 / fpga-bram），Verilator 12/12 位等价。</div></div>
+  <div class="step now"><span class="sn">②</span><span class="st">FPGA 原型<span class="stk n">进行中</span></span><div class="sd">feat/fpga-bram 已把存储改成可综合 BRAM（6 副本 SDP）。下一步：Arty A7-100 上板（35T 需缩 MEM_BYTES）。</div></div>
+  <div class="step"><span class="sn">③</span><span class="st">ASIC 实现</span><div class="sd">综合（yosys/Genus）→ 布局布线（OpenROAD）→ 时序收敛。64KB SRAM 编译宏 + DFT 插入。</div></div>
+  <div class="step"><span class="sn">④</span><span class="st">MPW 流片</span><div class="sd">sky130 多项目晶圆（ChipIgnite / MPW），~1mm² 档位，$1–10k 量级；或 55nm shuttle。</div></div>
+  <div class="step"><span class="sn">⑤</span><span class="st">封测与上板</span><div class="sd">QFN/BGA 封装，PCB 测试板，主机通过 USB/UART 桥接现有 host 口协议。</div></div>
+</div>
+
+<footer>
+数据标注：<span class="tag m">M</span> 实测（Verilator 仿真 / 编译器输出）&nbsp;
+<span class="tag e">E</span> 模型预估（解析公式，未上 RTL）&nbsp;
+<span class="tag r">R</span> 数量级估算（公开工艺常识）。<br>
+分支：<code>feat/batch8-decode</code>（2116dcc）· <code>feat/mac-widen8</code>（0ad5d3b）· <code>feat/fpga-bram</code>（5aeb1ed），均未合并，待统一评审。<br>
+Gantt 数据：batch8 编译器 manifest（672 包 / 84 段 / 354192 cyc）；mac8 数据：make mac8 perf。
+</footer>
+</div>
+
+<div class="tip" id="tip"></div>
+<script>
+const SEG=[{"i":0,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":1,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":2,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":3,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":4,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":5,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":6,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":7,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":8,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":9,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":10,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":11,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":12,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":13,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":14,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":15,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":16,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":17,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":18,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":19,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":20,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":21,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":22,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":23,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":24,"ng":0,"na":8,"cyc":4568,"cyc8":4568,"macs":2048},{"i":25,"ng":0,"na":8,"cyc":4568,"cyc8":4568,"macs":2048},{"i":26,"ng":0,"na":8,"cyc":4568,"cyc8":4568,"macs":2048},{"i":27,"ng":0,"na":8,"cyc":4568,"cyc8":4568,"macs":2048},{"i":28,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":29,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":30,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":31,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":32,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":33,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":34,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":35,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":36,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":37,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":38,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":39,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":40,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":41,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":42,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":43,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":44,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":45,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":46,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":47,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":48,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":49,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":50,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":51,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":52,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":53,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":54,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":55,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":56,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":57,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":58,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":59,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":60,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":61,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":62,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":63,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":64,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":65,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":66,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":67,"ng":8,"na":0,"cyc":4192,"cyc8":608,"macs":4096},{"i":68,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":69,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":70,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":71,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":72,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":73,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":74,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":75,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":76,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":77,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":78,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":79,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":80,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":81,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":82,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096},{"i":83,"ng":8,"na":0,"cyc":4190,"cyc8":606,"macs":4096}];
+const $=s=>document.querySelector(s);
+const fmt=n=>n.toLocaleString('en-US');
+/* ---------- 02 gantt ---------- */
+let mode=0;
+function key(s){return (mode?s.cyc8:s.cyc)+8}
+function drawGantt(){
+  const svg=$('#gantt'); const T=SEG.reduce((a,s)=>a+key(s),0);
+  const W=1000,H=96,y0=18,bh=44; let x=0,scale=W/T,b='';
+  for(const s of SEG){
+    const w=key(s)*scale; const attn=s.na>0;
+    b+=`<rect x="${x.toFixed(2)}" y="${y0}" width="${Math.max(w,0.8).toFixed(2)}" height="${bh}" fill="${attn?'var(--accent)':'var(--s1)'}" data-i="${s.i}"><title></title></rect>`;
+    x+=w;
+  }
+  for(let t=0;t<=4;t++){const px=t*250;const cv=Math.round(T*t/4);
+    b+=`<line x1="${px}" y1="${y0+bh}" x2="${px}" y2="${y0+bh+6}" stroke="var(--text-muted)"/>`;
+    b+=`<text x="${px}" y="${y0+bh+20}" font-size="10" fill="var(--text-muted)" text-anchor="${t===0?'start':t===4?'end':'middle'}">${fmt(cv)} cyc</text>`;}
+  b+=`<line x1="0" y1="${y0+bh}" x2="1000" y2="${y0+bh}" stroke="var(--border)"/>`;
+  svg.innerHTML=b;
+  const tot=SEG.reduce((a,s)=>a+key(s),0);
+  $('#gsum').textContent=`总计 ${fmt(tot)} cyc / 8 行 = ${fmt(Math.round(tot/8))} cyc/token`+(mode?'（模型预估）':'（实测）');
+}
+$('#b0').onclick=()=>{mode=0;$('#b0').classList.add('on');$('#b1').classList.remove('on');drawGantt();};
+$('#b1').onclick=()=>{mode=1;$('#b1').classList.add('on');$('#b0').classList.remove('on');drawGantt();};
+const tip=$('#tip');
+$('#gantt').addEventListener('mousemove',e=>{
+  const t=e.target; if(t.tagName!=='rect'){tip.style.opacity=0;return;}
+  const s=SEG[+t.dataset.i];
+  tip.textContent=`段 #${s.i}  ${s.ng} GEMM + ${s.na} ATTN\n${fmt(key(s))} cyc${mode?'（预估）':''}  ·  ${fmt(s.macs)} MACs`;
+  tip.style.left=(e.clientX+14)+'px'; tip.style.top=(e.clientY-10)+'px'; tip.style.opacity=1;
+});
+$('#gantt').addEventListener('mouseleave',()=>tip.style.opacity=0);
+drawGantt();
+/* ---------- 03 bars ---------- */
+const BARS=[
+  {n:'8×8×8 ×8 突发',d:'独立包 ×8',v:6.8,max:8},
+  {n:'gemv 1×8×8',d:'K=N 窄行',v:3.5,max:8},
+  {n:'4×4×4',d:'K&lt;N → G_CWAIT 排空',v:2.9,max:8},
+  {n:'mixed_12',d:'混合形状',v:2.2,max:8},
+];
+$('#bars').innerHTML=BARS.map(b=>`
+<div class="bar-row"><div class="bar-label">${b.n}<small>${b.d}</small></div>
+<div class="bar-track"><div class="bar-fill" style="width:${(b.v/b.max*100).toFixed(1)}%"></div></div>
+<div class="bar-val">${b.v.toFixed(1)}×</div></div>`).join('')
++`<div class="bar-row"><div class="bar-label">MACs/cycle<small>0.99 → 6.75</small></div>
+<div class="bar-track"><div class="bar-fill a" style="width:${(6.75/8*100).toFixed(1)}%"></div></div>
+<div class="bar-val">6.75</div></div>`;
+const TOK=[
+  {n:'batch=1',v:51460,w:100,c:'var(--s2)',tag:'实测'},
+  {n:'batch=8',v:44274,w:86,c:'var(--s1)',tag:'实测'},
+  {n:'batch=8 + mac8',v:8434,w:16.4,c:'var(--accent)',tag:'模型预估'},
+];
+$('#tokenbars').innerHTML='<div class="bar-label" style="margin-bottom:4px">每 token 周期数（越短越好）</div>'
+ +TOK.map(t=>`<div class="bar-row"><div class="bar-label">${t.n}<small>${t.tag}</small></div>
+<div class="bar-track"><div class="bar-fill" style="width:${t.w}%;background:${t.c}"></div></div>
+<div class="bar-val">${fmt(t.v)}</div></div>`).join('');
+/* ---------- 04 pareto ---------- */
+const PTS=[
+  {n:'OpenNPU 原型 @sky130',x:4e-4,y:0.05,ours:1},
+  {n:'OpenNPU @55nm 外推',x:0.02,y:0.8,ours:2},
+  {n:'FPGA 原型 A7-100',x:7e-4,y:0.02,ours:0},
+  {n:'MCU NPU',x:0.05,y:1,ours:0},
+  {n:'手机 NPU @7nm',x:10,y:5,ours:0},
+  {n:'桌面 GPU int8',x:80,y:2,ours:0},
+  {n:'数据中心加速器',x:1000,y:2,ours:0},
+];
+(function(){
+  const svg=$('#pareto'),W=1000,H=430,L=64,R=150,T=26,B=54;
+  const lx=Math.log10, X=v=>L+(lx(v)-lx(1e-4))/(lx(1e3)-lx(1e-4))*(W-L-R);
+  const Y=v=>H-B-(lx(v)-lx(1e-2))/(lx(100)-lx(1e-2))*(H-T-B);
+  let s='';
+  const xt=[1e-4,1e-3,1e-2,1e-1,1,10,1e2,1e3];
+  xt.forEach(v=>{s+=`<line x1="${X(v)}" y1="${T}" x2="${X(v)}" y2="${H-B}" stroke="var(--border)"/>
+  <text x="${X(v)}" y="${H-B+20}" font-size="11" fill="var(--text-muted)" text-anchor="middle">${v<1?v:fmt(v)}</text>`;});
+  const yt=[0.01,0.1,1,10,100];
+  yt.forEach(v=>{s+=`<line x1="${L}" y1="${Y(v)}" x2="${W-R}" y2="${Y(v)}" stroke="var(--border)"/>
+  <text x="${L-8}" y="${Y(v)+4}" font-size="11" fill="var(--text-muted)" text-anchor="end">${v}</text>`;});
+  s+=`<text x="${(L+W-R)/2}" y="${H-12}" font-size="12.5" fill="var(--text-muted)" text-anchor="middle">int8 算力 TOPS（对数）</text>`;
+  s+=`<text x="16" y="${(T+H-B)/2}" font-size="12.5" fill="var(--text-muted)" text-anchor="middle" transform="rotate(-90 16 ${(T+H-B)/2})">能效 TOPS/W（对数）</text>`;
+  s+=`<line x1="${X(4e-4)}" y1="${Y(0.05)}" x2="${X(0.02)}" y2="${Y(0.8)}" stroke="var(--brand)" stroke-dasharray="5 4" stroke-width="1.5" opacity=".6"/>`;
+  for(const p of PTS){
+    const c=p.ours===1?'var(--brand)':p.ours===2?'var(--accent)':'var(--s2)';
+    const r=p.ours?7:5.5;
+    s+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${r}" fill="${c}" ${p.ours===2?'fill-opacity=".35" stroke="var(--accent)" stroke-width="1.5"':''}/>`;
+    s+=`<text x="${X(p.x)+r+6}" y="${Y(p.y)+4}" font-size="12" fill="var(--text)" font-weight="${p.ours?600:400}">${p.n}</text>`;
+  }
+  svg.innerHTML=s;
+})();
+</script>
+</body>
+</html>
