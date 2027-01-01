@@ -2,7 +2,7 @@
 
 **仓库**：OpenNPU（upstream `https://github.com/zhtqq325/OpenNPU`）
 **分支**：`isa-v0.2`（基于 `github-ready` = `f7da51e`；`main` 保持 `992b9c2` 未动）
-**日期**：2027-01-01 · **gate**：`--strict --require-prototypes` → `PASS=29 WARN=1 FAIL=0 SKIP=0`（唯一 WARN 为体积项，见第 7 节）
+**日期**：2027-01-01 · **gate**：`--strict --require-prototypes` → `PASS=36 WARN=1 FAIL=0 SKIP=0`（唯一 WARN 为体积项，见第 7 节；v0.2 已纳入门禁，见 6.2）
 **发布授权**：用户已授权把本分支推送到 `origin`（仅 `isa-v0.2`，不推 `main`、不 force）。
 **边界**：v0.2 是原型级增量；未做综合/时序、未上板。所有数字均可用第 5 节命令复现。
 
@@ -19,8 +19,8 @@
 | v0.1 RTL | `lint` PASS，`make test` 10/10 case |
 | v0.2 RTL | `lint` PASS，`make test` **12/12 case**，`gemm_8x8x8` = **522 cycles** |
 | v0.2 RTL 跑 v0.2 编译器向量 | **8/8** 逐 word 与 `expect.hex` 一致 |
-| v0.1 gate | `--strict --require-prototypes` → `PASS=29 WARN=1 FAIL=0 SKIP=0`（唯一 WARN 为体积项，见第 7 节）（详见第 6 节） |
-| v0.2 gate 覆盖 | **无**：gate 只检查 `isa_v01_*`，对 v0.2 不校验、不跑测试，见 6.2 |
+| v0.1 gate | `--strict --require-prototypes` → PASS=29 WARN=1 FAIL=0 SKIP=0（当时唯一 WARN 为体积项；详见第 6 节） |
+| v0.2 gate 覆盖 | **有**：`prototype-license` + `toolchain/lint/test` + compiler 118 tests 均已纳入 gate（见 6.2）；`--strict --require-prototypes` 全量 → **PASS=36 WARN=1 FAIL=0 SKIP=0** |
 | 冻结目录 | `rtl/`、`rtl_160m/`、`benchmarks/receipts/`、`release/`、`runtime/`、`python/` 零改动 |
 | 交付物 | 本报告、`V0.2_RELEASE_NOTES.md`、`github_ready.bundle`、`github_ready.zip` |
 
@@ -115,6 +115,7 @@ $ git rev-list --left-right --count origin/main...isa-v0.2
 | `make -C isa_v02_rtl test` | `12 case(s), 0 failure(s)`；`gemm_8x8x8` 522、`overlap_gemm_attn` 522（ovlp 292）、`overlap_attn_gemm` 528（ovlp 286） |
 | `make -C isa_v02_rtl sim` + `isa_v01_sim isa_v02_compiler/vectors` | `8 case(s), 0 failure(s)`（`ffn_*` 578–580、`qkv_*` 578、`attn_h0` 2266） |
 | v0.1 兼容 | `V01ReplayTest` 通过：v0.1 的 644 包镜像在 v0.2 执行器上逐位重放一致 |
+| gate（v0.2 项） | `prototype-license:isa_v02_*` / `isa_v02_rtl-toolchain` / `-lint` / `-test` / `isa_v02_compiler` 全部 PASS（见 6.2） |
 
 详细指标（精度、周期模型、A/B 对比）见 [V0.2_RELEASE_NOTES.md](V0.2_RELEASE_NOTES.md)。
 
@@ -130,14 +131,25 @@ $ git rev-list --left-right --count origin/main...isa-v0.2
 | `secret-scan` 命中 `isa_v02_rtl/README.md` 4 处、`isa_v02_compiler/tests/test_ref_exec.py` 1 处个人绝对路径 | 改为仓库内相对路径（`isa_v02_rtl/vectors`、`isa_v01_rtl/vectors`），并保留 `ISA_V01_RTL_VECTORS` 覆盖 |
 | v0.2 两目录缺少许可证 | 各补一份 root Apache-2.0 `LICENSE`（gate 不校验 v0.2，但公共仓库需要） |
 
-### 6.2 gate **不**覆盖 v0.2（分别报告，未放宽）
+### 6.2 v0.2 已纳入门禁（本轮修复，原为缺口）
 
-- gate 的 `prototype-license`、`isa_v01_rtl-toolchain`、`isa_v01_rtl-lint/-test`、
-  `isa_v01_compiler` 四项都**只**指向 v0.1 目录；`isa_v02_rtl/` 与 `isa_v02_compiler/` 没有对应检查。
-- 也就是说：**gate 的 PASS 只证明 v0.1 通过**。v0.2 的证据仅来自 5.2 节的手工命令。
-- 没有为了通过而放宽任何检查：没有加 `--skip-tests`，没有改 gate 代码或参数，
-  没有把 v0.2 目录塞进 v0.1 的检查路径。
-- 建议：把 v0.2 纳入门禁（许可证 + 118 tests + 12 RTL case），否则公共仓库里 v0.2 处于"无门禁"状态。
+上一轮 gate 的 `prototype-license`、`isa_v01_rtl-toolchain`、`isa_v01_rtl-lint/-test`、
+`isa_v01_compiler` 四项**只**指向 v0.1 目录，v0.2 处于"无门禁"状态。本轮已修复
+（commit `feat(gate): cover isa_v02 prototypes in the publish gate`）：
+
+| 新增检查 | 内容 |
+| :--- | :--- |
+| `prototype-license:isa_v02_rtl` / `prototype-license:isa_v02_compiler` | 许可证文件 + SPDX/copyright 头扫描 + AGPL 检查 |
+| `isa_v02_rtl-toolchain` / `-lint` / `-test` | Verilator >= 5.026 校验 + `make lint` + `make test`（12 case） |
+| `isa_v02_compiler` | `python -m pytest -q`（118 tests，0 tests 视为失败） |
+
+- 实现方式是把原有检查按原型目录参数化（`check_rtl_tests` / `check_compiler_tests`
+  各跑 v0.1、v0.2 两轮），**没有放宽任何既有检查**：没有加 `--skip-tests`，
+  没有改 v0.1 的判定逻辑，`--require-prototypes` 现在同时要求四个原型目录存在。
+- CI 模板新增 `publish_gate/github/isa_v02_gate.yml`（gate `--strict
+  --require-prototypes` + v0.2 lint/test + 编译器向量回放）。
+- 本轮全量结果：`--strict --require-prototypes` → **PASS=36 WARN=1 FAIL=0 SKIP=0**
+  （唯一 WARN 为体积项，见第 7 节）。
 
 ## 7. 剩余 warning
 
@@ -151,7 +163,8 @@ Hugging Face；仅在接近 50 MiB 时才考虑 LFS；在 `docs/` 记录 provena
 
 ## 8. 未覆盖风险
 
-1. **v0.2 无门禁**（最高优先级）：见 6.2。v0.2 的正确性目前依赖手工命令，CI 不会回归它。
+1. ~~**v0.2 无门禁**（最高优先级）~~：**已修复**（见 6.2）。gate 现在对四个原型目录
+   都执行许可证 + 测试检查，`--strict --require-prototypes` 全量 PASS。
 2. **未做综合/时序**：所有周期数字来自 Verilator 功能仿真；Vivado 综合、140/160 MHz 时序收敛、
    ZCU102 上板、`runtime/driver` 内核模块均未验证。
 3. **ATTN 未流水、同引擎顺序发射、host step 仍是软件语义**：v0.2 只解决 GEMM 流水与两引擎并行，

@@ -9,10 +9,10 @@ contains; they do not validate compatibility or replace review by the copyright
 holders. The gate never pushes, never creates tags, never calls the GitHub API, and
 never edits repository content. The report is the only file it writes.
 
-> Scope note: the ISA v0.1 prototype directories (`isa_v01_rtl/`,
-> `isa_v01_compiler/`) live on another branch/session. When they are absent, their
-> checks are reported as `SKIP`, **not** as `PASS`. Use `--require-prototypes` for
-> the final release gate so absence is fatal.
+> Scope note: the ISA prototype directories (`isa_v01_rtl/`, `isa_v01_compiler/`,
+> `isa_v02_rtl/`, `isa_v02_compiler/`) live on other branches/sessions. When they
+> are absent, their checks are reported as `SKIP`, **not** as `PASS`. Use
+> `--require-prototypes` for the final release gate so absence is fatal.
 
 ## Quick start
 
@@ -25,7 +25,7 @@ From the repository root:
 # Gate a different checkout
 ./publish_gate/prepublish_gate.sh /path/to/checkout
 
-# Final release gate: missing isa_v01_rtl/ or isa_v01_compiler/ fails
+# Final release gate: missing isa_v01_*/isa_v02_* prototypes fails
 ./publish_gate/prepublish_gate.sh . --require-prototypes
 
 # Stricter community profile: missing CONTRIBUTING/SECURITY/CODE_OF_CONDUCT/
@@ -34,8 +34,9 @@ From the repository root:
 ```
 
 Requirements: Python >= 3.10 (standard library only), `git` for git hygiene.
-`make` and Verilator >= 5.026 are required only when `isa_v01_rtl/Makefile`
-exists. `pytest` is optional; the gate falls back to `unittest` discovery.
+`make` and Verilator >= 5.026 are required only when an RTL prototype Makefile
+(`isa_v01_rtl/` or `isa_v02_rtl/`) exists. `pytest` is optional; the gate falls
+back to `unittest` discovery.
 
 `prepublish_gate.sh` is a POSIX wrapper around [prepublish_gate.py](prepublish_gate.py).
 If `python3` has a different name, set `PYTHON=/path/to/python`.
@@ -46,7 +47,7 @@ If `python3` has a different name, set `PYTHON=/path/to/python`.
 | :--- | :--- |
 | `ROOT` | Directory to inspect. Default: repository root (parent of `publish_gate/`). |
 | `--strict` | Missing community-standard files become `FAIL` instead of `WARN`. |
-| `--require-prototypes` | Missing `isa_v01_rtl/` or `isa_v01_compiler/` becomes `FAIL`. |
+| `--require-prototypes` | Missing `isa_v01_rtl/`, `isa_v01_compiler/`, `isa_v02_rtl/` or `isa_v02_compiler/` becomes `FAIL`. |
 | `--skip-tests` | Do not run prototype tests. Reported as `SKIP`, never as a pass. Do not use for release. |
 | `--report PATH` | Report location. Default: `<root>/publish_gate/GATE_REPORT.md`. |
 | `--timeout SECONDS` | Per-command timeout (default `900`). |
@@ -76,9 +77,10 @@ Status meanings:
 ## Green definitions
 
 - **Green for this run:** exit code `0` and zero `FAIL` rows.
-- **Green for release:** zero `FAIL`, no unexpected `SKIP` for `isa_v01_rtl/` or
-  `isa_v01_compiler/`, and every warning reviewed. Run with
-  `--require-prototypes` on the branch that contains the prototypes.
+- **Green for release:** zero `FAIL`, no unexpected `SKIP` for `isa_v01_rtl/`,
+  `isa_v01_compiler/`, `isa_v02_rtl/` or `isa_v02_compiler/`, and every warning
+  reviewed. Run with `--require-prototypes` on the branch that contains the
+  prototypes.
 - **Strict green:** `--strict` plus no `FAIL`, including the community files.
 
 `SKIP` is deliberately visible because "did not run" is not "passed". A missing
@@ -145,10 +147,11 @@ have limits, so also enable GitHub secret scanning/push protection.
 
 ### Test gate (blocking)
 
-- If `isa_v01_rtl/Makefile` exists:
+- If an RTL prototype Makefile exists (`isa_v01_rtl/` or `isa_v02_rtl/`):
   - require `make` and Verilator >= 5.026; missing tools are **failures**;
   - run `make lint` and `make test` in that directory; non-zero exit is a failure.
-- If `isa_v01_compiler/` exists and contains `test_*.py` / `*_test.py`:
+- If a compiler prototype exists and contains `test_*.py` / `*_test.py`
+  (`isa_v01_compiler/` or `isa_v02_compiler/`):
   - run `python -m pytest -q` when pytest is available, otherwise
     `python -m unittest discover -s . -t .`;
   - non-zero exit, or "Ran 0 tests", is a failure.
@@ -169,7 +172,8 @@ have limits, so also enable GitHub secret scanning/push protection.
   duplicate keys, bracket balance) is used and the report says so. Invalid YAML
   is a failure.
 - Missing top-level `permissions:` or `permissions: write-all` is a warning.
-- The workflow template at `publish_gate/github/isa_v01_gate.yml` is validated too.
+- The workflow templates at `publish_gate/github/isa_v01_gate.yml` and
+  `publish_gate/github/isa_v02_gate.yml` are validated too.
 - No `.github/workflows/` files: warning with the template location.
 
 ## Self-test
@@ -183,7 +187,8 @@ have limits, so also enable GitHub secret scanning/push protection.
 
 It asserts that the bad tree exits `1` with failures for license, secrets, and
 large files, that the good tree exits `0`, and that the repository run succeeds.
-It prints `SKIP` when `isa_v01_rtl/` or `isa_v01_compiler/` is absent.
+It prints `SKIP` when an ISA prototype directory (`isa_v01_*` / `isa_v02_*`) is
+absent.
 
 ```sh
 ./publish_gate/selftest.sh
@@ -242,20 +247,23 @@ for unit tests or if more large fixtures appear. Git LFS is optional, not
 required for one 18.8 MiB file, and adds clone/quota cost. The gate will keep
 reporting a 5 MiB+ warning until the file is moved out or explicitly waived.
 After applying the scaffold and committing the result, this is the expected
-remaining warning in the current tree; prototype checks stay `SKIP` until
-`isa_v01_rtl/` and `isa_v01_compiler/` exist.
+remaining warning in the current tree; prototype checks stay `SKIP` until the
+`isa_v01_*` and `isa_v02_*` directories exist.
 
 ## GitHub Actions template
 
-`publish_gate/github/isa_v01_gate.yml` is a **template only**. It is not under
-`.github/`, so GitHub does not run it. It installs Verilator 5.054 (>= 5.026),
-Python 3.11, project dependencies, runs the gate with `--require-prototypes`, runs
-explicit ISA v0.1 RTL lint/tests, and uploads the gate report.
+`publish_gate/github/isa_v01_gate.yml` and `publish_gate/github/isa_v02_gate.yml`
+are **templates only**. They are not under `.github/`, so GitHub does not run
+them. They install Verilator 5.054 (>= 5.026), Python 3.11, project dependencies,
+run the gate with `--require-prototypes` (the v0.2 template adds `--strict` and
+explicit ISA v0.2 RTL lint/tests plus the compiler-vector replay), and upload the
+gate report.
 
-To adopt it, review the branch names and commands, then copy it:
+To adopt one, review the branch names and commands, then copy it:
 
 ```sh
 cp publish_gate/github/isa_v01_gate.yml .github/workflows/isa_v01_gate.yml
+cp publish_gate/github/isa_v02_gate.yml .github/workflows/isa_v02_gate.yml
 ```
 
 Do this in a dedicated PR; the gate scaffolding itself does not modify `.github/`.

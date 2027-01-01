@@ -551,6 +551,10 @@ class Gate:
             "isa_v01_compiler": "present"
             if self.p("isa_v01_compiler").is_dir()
             else "absent",
+            "isa_v02_rtl": "present" if self.p("isa_v02_rtl").is_dir() else "absent",
+            "isa_v02_compiler": "present"
+            if self.p("isa_v02_compiler").is_dir()
+            else "absent",
         }
         if self._env["pytest"].startswith("pytest "):
             self._env["pytest"] = self._env["pytest"].splitlines()[0]
@@ -911,7 +915,12 @@ class Gate:
                 evidence,
             )
 
-        for proto in ("isa_v01_rtl", "isa_v01_compiler"):
+        for proto in (
+            "isa_v01_rtl",
+            "isa_v01_compiler",
+            "isa_v02_rtl",
+            "isa_v02_compiler",
+        ):
             proto_dir = self.p(proto)
             if not proto_dir.is_dir():
                 self.add(
@@ -1508,20 +1517,22 @@ class Gate:
             )
             return
 
-        self.check_rtl_tests(category)
-        self.check_compiler_tests(category)
+        self.check_rtl_tests(category, "isa_v01_rtl")
+        self.check_rtl_tests(category, "isa_v02_rtl")
+        self.check_compiler_tests(category, "isa_v01_compiler")
+        self.check_compiler_tests(category, "isa_v02_compiler")
 
-    def check_rtl_tests(self, category: str) -> None:
-        proto = self.p("isa_v01_rtl")
+    def check_rtl_tests(self, category: str, proto_name: str) -> None:
+        proto = self.p(proto_name)
         if not proto.is_dir():
             status = FAIL if self.require_prototypes else SKIP
             self.add(
                 category,
-                "isa_v01_rtl",
+                proto_name,
                 status,
-                "isa_v01_rtl/ is not present; RTL lint/test were not executed.",
-                ["expected directory: isa_v01_rtl/"],
-                "Run the gate on the branch containing isa_v01_rtl/ before "
+                f"{proto_name}/ is not present; RTL lint/test were not executed.",
+                [f"expected directory: {proto_name}/"],
+                f"Run the gate on the branch containing {proto_name}/ before "
                 "publishing. Use --require-prototypes to make absence fatal.",
             )
             return
@@ -1530,9 +1541,9 @@ class Gate:
         if not makefile.is_file():
             self.add(
                 category,
-                "isa_v01_rtl",
+                proto_name,
                 FAIL if self.require_prototypes else WARN,
-                "isa_v01_rtl/ exists but has no Makefile; lint/test cannot run.",
+                f"{proto_name}/ exists but has no Makefile; lint/test cannot run.",
                 [f"missing: {self.rel(makefile)}"],
                 "Add Makefile targets `lint` and `test` (and wire Verilator) so the "
                 "gate can execute them.",
@@ -1548,7 +1559,7 @@ class Gate:
         if missing_tools:
             self.add(
                 category,
-                "isa_v01_rtl-toolchain",
+                f"{proto_name}-toolchain",
                 FAIL,
                 "Required RTL tool(s) are missing; tests were not run.",
                 ["missing: " + ", ".join(missing_tools)],
@@ -1563,7 +1574,7 @@ class Gate:
         if rc != 0 or not match:
             self.add(
                 category,
-                "isa_v01_rtl-toolchain",
+                f"{proto_name}-toolchain",
                 FAIL,
                 "Could not determine the Verilator version.",
                 tail_lines(version_text or "(no output)"),
@@ -1574,7 +1585,7 @@ class Gate:
         if version < (5, 26):
             self.add(
                 category,
-                "isa_v01_rtl-toolchain",
+                f"{proto_name}-toolchain",
                 FAIL,
                 f"Verilator {version[0]}.{version[1]} is older than the required 5.026.",
                 [f"verilator --version → {version_text}"],
@@ -1583,7 +1594,7 @@ class Gate:
             return
         self.add(
             category,
-            "isa_v01_rtl-toolchain",
+            f"{proto_name}-toolchain",
             PASS,
             f"Verilator {version[0]}.{version[1]} and make are available.",
             [f"verilator --version → {version_text}"],
@@ -1598,7 +1609,7 @@ class Gate:
             if rc == 0:
                 self.add(
                     category,
-                    f"isa_v01_rtl-{target}",
+                    f"{proto_name}-{target}",
                     PASS,
                     f"make {target} passed.",
                     evidence,
@@ -1606,25 +1617,25 @@ class Gate:
             else:
                 self.add(
                     category,
-                    f"isa_v01_rtl-{target}",
+                    f"{proto_name}-{target}",
                     FAIL,
                     f"make {target} failed with exit code {rc}.",
                     evidence,
                     f"Fix the {target} failure before publishing; rerun `make -C "
-                    f"isa_v01_rtl {target}` locally.",
+                    f"{proto_name} {target}` locally.",
                 )
 
-    def check_compiler_tests(self, category: str) -> None:
-        proto = self.p("isa_v01_compiler")
+    def check_compiler_tests(self, category: str, proto_name: str) -> None:
+        proto = self.p(proto_name)
         if not proto.is_dir():
             status = FAIL if self.require_prototypes else SKIP
             self.add(
                 category,
-                "isa_v01_compiler",
+                proto_name,
                 status,
-                "isa_v01_compiler/ is not present; Python tests were not executed.",
-                ["expected directory: isa_v01_compiler/"],
-                "Run the gate on the branch containing isa_v01_compiler/ before "
+                f"{proto_name}/ is not present; Python tests were not executed.",
+                [f"expected directory: {proto_name}/"],
+                f"Run the gate on the branch containing {proto_name}/ before "
                 "publishing. Use --require-prototypes to make absence fatal.",
             )
             return
@@ -1638,9 +1649,9 @@ class Gate:
         if not test_files:
             self.add(
                 category,
-                "isa_v01_compiler",
+                proto_name,
                 WARN,
-                "isa_v01_compiler/ contains no test_*.py / *_test.py files.",
+                f"{proto_name}/ contains no test_*.py / *_test.py files.",
                 [self.rel(proto)],
                 "Add unit tests before publishing; otherwise this check is a "
                 "coverage gap, not a pass.",
@@ -1682,7 +1693,7 @@ class Gate:
         if rc != 0:
             self.add(
                 category,
-                "isa_v01_compiler",
+                proto_name,
                 FAIL,
                 f"Python test suite failed with exit code {rc}.",
                 evidence,
@@ -1692,7 +1703,7 @@ class Gate:
         elif runner == "unittest" and re.search(r"Ran 0 tests", out):
             self.add(
                 category,
-                "isa_v01_compiler",
+                proto_name,
                 FAIL,
                 "Test files exist but unittest discovered 0 tests.",
                 evidence,
@@ -1702,7 +1713,7 @@ class Gate:
         else:
             self.add(
                 category,
-                "isa_v01_compiler",
+                proto_name,
                 PASS,
                 f"Python tests passed via {runner}.",
                 evidence,
@@ -1973,35 +1984,36 @@ class Gate:
                     [self.rel(workflow)],
                 )
 
-        template = self.p("publish_gate", "github", "isa_v01_gate.yml")
-        if template.is_file():
-            ok, mode, errors = self.yaml_check(template)
-            if ok:
-                self.add(
-                    category,
-                    "template:isa_v01_gate.yml",
-                    PASS,
-                    f"Workflow template is structurally valid ({mode}).",
-                    [self.rel(template)],
-                )
+        for template_name in ("isa_v01_gate.yml", "isa_v02_gate.yml"):
+            template = self.p("publish_gate", "github", template_name)
+            if template.is_file():
+                ok, mode, errors = self.yaml_check(template)
+                if ok:
+                    self.add(
+                        category,
+                        f"template:{template_name}",
+                        PASS,
+                        f"Workflow template is structurally valid ({mode}).",
+                        [self.rel(template)],
+                    )
+                else:
+                    self.add(
+                        category,
+                        f"template:{template_name}",
+                        FAIL,
+                        f"Workflow template failed its YAML check ({mode}).",
+                        errors[:20],
+                        f"Fix publish_gate/github/{template_name}.",
+                    )
             else:
                 self.add(
                     category,
-                    "template:isa_v01_gate.yml",
-                    FAIL,
-                    f"Workflow template failed its YAML check ({mode}).",
-                    errors[:20],
-                    "Fix publish_gate/github/isa_v01_gate.yml.",
+                    f"template:{template_name}",
+                    WARN,
+                    "Workflow template is missing.",
+                    [f"expected: publish_gate/github/{template_name}"],
+                    "Restore the template or point users at an existing workflow.",
                 )
-        else:
-            self.add(
-                category,
-                "template:isa_v01_gate.yml",
-                WARN,
-                "Workflow template is missing.",
-                ["expected: publish_gate/github/isa_v01_gate.yml"],
-                "Restore the template or point users at an existing workflow.",
-            )
 
     # -------------------------------------------------------------------- run
 
@@ -2125,7 +2137,8 @@ class Gate:
                 "- **Green for this run:** exit code `0` and no `FAIL` row. `WARN` "
                 "rows are advisory; `SKIP` rows are not coverage.",
                 "- **Green for release:** no `FAIL`, no unexpected `SKIP` for "
-                "`isa_v01_rtl/` or `isa_v01_compiler/`, and all warnings reviewed. "
+                "`isa_v01_rtl/`, `isa_v01_compiler/`, `isa_v02_rtl/` or "
+                "`isa_v02_compiler/`, and all warnings reviewed. "
                 "Use `--require-prototypes` so a missing prototype cannot pass.",
                 "- **Strict:** `--strict` turns missing community-standard files "
                 "(CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue/PR templates) into "
@@ -2208,12 +2221,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--skip-tests",
         action="store_true",
-        help="skip isa_v01_rtl/isa_v01_compiler tests (never a test pass)",
+        help="skip isa_v01_*/isa_v02_* prototype tests (never a test pass)",
     )
     parser.add_argument(
         "--require-prototypes",
         action="store_true",
-        help="fail when isa_v01_rtl/ or isa_v01_compiler/ is absent",
+        help="fail when any isa_v01_*/isa_v02_* prototype directory is absent",
     )
     parser.add_argument(
         "--report",
