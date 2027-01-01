@@ -20,7 +20,9 @@
 //
 // Note on MAC accounting: ATTN contributes 2*S*D MACs (S*D for QK, S*D for PV).
 // The same binary measures MAC_PIPE=1 (default) and MAC_PIPE=0 (-G override), so
-// the MAC-pipeline gain and the overlap gain can be separated.
+// the MAC-pipeline gain and the overlap gain can be separated. The wide GEMM
+// path (MAC_J=8, `make MAC_J=8 perf`) accumulates a whole row of up to 8 output
+// elements per pass; its rows cost max(K, N) cycles instead of N*K.
 // -----------------------------------------------------------------------------
 #include "Visa_v01_top.h"
 #include "verilated.h"

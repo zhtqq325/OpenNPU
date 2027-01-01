@@ -492,7 +492,16 @@ int main(int argc, char **argv)
 
     int failures = 0;
     for (const auto &dir : dirs) {
-        const Case c = load_case(dir);
+        Case c = load_case(dir);
+        // The wide GEMM path (MAC_J=8) runs the GEMM engine up to 8x faster,
+        // so absolute lower bounds tuned for the narrow path scale down with it.
+#if defined(MAC_J) && (MAC_J == 8)
+        constexpr int kGemmSpeedup = 8;
+#else
+        constexpr int kGemmSpeedup = 1;
+#endif
+        c.min_dep_stall = (c.min_dep_stall + kGemmSpeedup - 1) / kGemmSpeedup;
+        c.min_overlap   = (c.min_overlap   + kGemmSpeedup - 1) / kGemmSpeedup;
         Sim s;
         s.reset();
         preload(s, dir);

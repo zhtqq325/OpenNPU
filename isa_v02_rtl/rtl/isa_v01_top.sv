@@ -31,7 +31,9 @@ module isa_v01_top #(
     parameter integer ATTN_D_MAX = isa_v01_pkg::ATTN_D_MAX,
     parameter integer ATTN_S_MAX = isa_v01_pkg::ATTN_S_MAX,
     // 1 = MAC-pipelined GEMM (1 MAC/cycle), 0 = 2 cycles per MAC (A/B mode)
-    parameter integer MAC_PIPE   = 1
+    parameter integer MAC_PIPE   = 1,
+    // 1 = one output element per GEMM MAC pass, 8 = one row of up to 8
+    parameter integer MAC_J      = 1
 ) (
     input  logic                    clk,
     input  logic                    rst_n,
@@ -115,6 +117,9 @@ module isa_v01_top #(
     logic             g_rd_a_en, g_rd_b_en, g_rd_c_en, g_wr_c_en;
     logic [ADDR_W-1:0] g_rd_a_addr, g_rd_b_addr, g_rd_c_addr, g_wr_c_addr;
     logic [31:0]      g_wr_c_data;
+    logic             g_rd_wb_en;
+    logic [ADDR_W-1:0] g_rd_wb_addr;
+    logic [63:0]      g_rd_wb_data;
 
     logic             a_rd_a_en, a_rd_b_en, a_wr_o_en;
     logic [ADDR_W-1:0] a_rd_a_addr, a_rd_b_addr, a_wr_o_addr;
@@ -256,7 +261,8 @@ module isa_v01_top #(
 
     isa_v01_gemm #(
         .ADDR_W   (ADDR_W),
-        .MAC_PIPE (MAC_PIPE)
+        .MAC_PIPE (MAC_PIPE),
+        .MAC_J    (MAC_J)
     ) u_gemm (
         .clk       (clk),
         .rst_n     (rst_n),
@@ -280,6 +286,9 @@ module isa_v01_top #(
         .rd_b_en   (g_rd_b_en),
         .rd_b_addr (g_rd_b_addr),
         .rd_b_data (rd_b_data),
+        .rd_wb_en  (g_rd_wb_en),
+        .rd_wb_addr(g_rd_wb_addr),
+        .rd_wb_data(g_rd_wb_data),
         .rd_c_en   (g_rd_c_en),
         .rd_c_addr (g_rd_c_addr),
         .rd_c_data (rd_c_data),
@@ -388,6 +397,9 @@ module isa_v01_top #(
         .rd_b_en      (g_rd_b_en),
         .rd_b_addr    (g_rd_b_addr),
         .rd_b_data    (rd_b_data),
+        .rd_wb_en     (g_rd_wb_en),
+        .rd_wb_addr   (g_rd_wb_addr),
+        .rd_wb_data   (g_rd_wb_data),
         .rd_q_en      (a_rd_a_en),
         .rd_q_addr    (a_rd_a_addr),
         .rd_q_data    (rd_q_data),

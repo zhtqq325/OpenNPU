@@ -35,6 +35,14 @@ module isa_v01_mem #(
     input  logic [ADDR_W-1:0]   rd_b_addr,
     output logic [7:0]          rd_b_data,
 
+    // wide B read port (MAC_J=8 GEMM path): 8 consecutive bytes at a 4-aligned
+    // address, rd_wb_data[8*l +: 8] = B row byte l. One cycle latency.
+    input  logic                rd_wb_en,
+    /* verilator lint_off UNUSEDSIGNAL */  // 4 aligned: low bits are ignored
+    input  logic [ADDR_W-1:0]   rd_wb_addr,
+    /* verilator lint_on UNUSEDSIGNAL */
+    output logic [63:0]         rd_wb_data,
+
     // byte read port Q (ATTN queries) - dedicated to the ATTN engine so that a
     // GEMM and an ATTN macro can be in flight at the same time.
     input  logic                rd_q_en,
@@ -114,6 +122,19 @@ module isa_v01_mem #(
     assign rd_b_data = byte_of(rd_b_word_q, rd_b_sel_q);
     assign rd_q_data = byte_of(rd_q_word_q, rd_q_sel_q);
     assign rd_k_data = byte_of(rd_k_word_q, rd_k_sel_q);
+
+    // wide B port: two consecutive words, 1 cycle latency. The address is
+    // 4-aligned (checked by the GEMM engine), so the 8-byte window never
+    // straddles more than two words and byte l of the window is bit [8*l+:8]
+    // of {word1, word0}.
+    logic [DATA_W-1:0] rd_wb_word0_q, rd_wb_word1_q;
+    always_ff @(posedge clk) begin
+        if (rd_wb_en) begin
+            rd_wb_word0_q <= mem[rd_wb_addr[ADDR_W-1:2]];
+            rd_wb_word1_q <= mem[rd_wb_addr[ADDR_W-1:2] + 1'b1];
+        end
+    end
+    assign rd_wb_data = {rd_wb_word1_q, rd_wb_word0_q};
 
     always_ff @(posedge clk) begin
         if (rd_c_en)    rd_c_data    <= mem[rd_c_word];

@@ -20,6 +20,8 @@ VECTORS   ?= vectors
 SEED      ?= 20240101
 # 1 = MAC-pipelined GEMM (1 MAC/cycle), 0 = old 2-cycles-per-MAC schedule
 MAC_PIPE  ?= 1
+# 1 = one output element per GEMM MAC pass, 8 = one row of up to 8 (wide B port)
+MAC_J     ?= 1
 
 PKG   := rtl/isa_v01_pkg.sv
 RTL   := $(PKG) $(filter-out $(PKG),$(sort $(wildcard rtl/*.sv)))
@@ -28,17 +30,17 @@ INC   := -Irtl/luts
 TB    := tb/tb_isa_v01.cpp
 PERTB := tb/tb_isa_v01_perf.cpp
 TOP   := isa_v01_top
-# keep the two MAC modes in separate build trees so switching never reuses a
+# keep the MAC modes in separate build trees so switching never reuses a
 # stale Verilated model
-MACSUF := $(if $(filter 1,$(MAC_PIPE)),,-mac$(MAC_PIPE))
+MACSUF := $(if $(filter 1,$(MAC_PIPE)),,-mac$(MAC_PIPE))$(if $(filter 8,$(MAC_J)),,-j$(MAC_J))
 ODIR  := $(abspath $(BUILD)/obj_dir$(MACSUF))
 SIM   := $(ODIR)/isa_v01_sim
 PODIR := $(abspath $(BUILD)/obj_perf$(MACSUF))
 PSIM  := $(PODIR)/isa_v01_perf
 
-VFLAGS := --top-module $(TOP) -Wall -Wno-fatal $(INC) -GMAC_PIPE=$(MAC_PIPE) --Mdir $(ODIR)
+VFLAGS := --top-module $(TOP) -Wall -Wno-fatal $(INC) -GMAC_PIPE=$(MAC_PIPE) -GMAC_J=$(MAC_J) --Mdir $(ODIR)
 
-.PHONY: all spec lint vectors sim perf test run mac2 clean help
+.PHONY: all spec lint vectors sim perf test run mac2 mac8 clean help
 
 all: test
 
@@ -46,8 +48,9 @@ help:
 	@echo "make spec   - validate spec/*.json against the RTL constants"
 	@echo "make lint   - verilator --lint-only -Wall"
 	@echo "make test   - generate vectors, build simulator, run every case"
-	@echo "make perf   - throughput scenarios (MAC_PIPE=$(MAC_PIPE))"
+	@echo "make perf   - throughput scenarios (MAC_PIPE=$(MAC_PIPE) MAC_J=$(MAC_J))"
 	@echo "make mac2   - rebuild and rerun with MAC_PIPE=0 (2 cycles per MAC, A/B)"
+	@echo "make mac8   - rebuild and rerun with MAC_J=8 (wide GEMM path)"
 	@echo "make vectors- regenerate $(VECTORS)/ with scripts/gen_vectors.py (SEED=$(SEED))"
 	@echo "make clean  - remove $(BUILD)/ and $(VECTORS)/"
 
@@ -70,7 +73,8 @@ sim: $(SIM)
 
 $(SIM): $(RTL) $(HDRS) $(TB) Makefile
 	@mkdir -p $(ODIR)
-	$(VERILATOR) --cc --exe --build -j $(JOBS) $(VFLAGS) $(RTL) $(TB) -o isa_v01_sim
+	$(VERILATOR) --cc --exe --build -j $(JOBS) $(VFLAGS) $(RTL) $(TB) \
+	    -CFLAGS "-DMAC_J=$(MAC_J)" -o isa_v01_sim
 
 # -- throughput ----------------------------------------------------------------
 perf: $(PSIM)
@@ -79,12 +83,17 @@ perf: $(PSIM)
 $(PSIM): $(RTL) $(HDRS) $(PERTB) Makefile
 	@mkdir -p $(PODIR)
 	$(VERILATOR) --cc --exe --build -j $(JOBS) --top-module $(TOP) -Wall -Wno-fatal $(INC) \
-	    -GMAC_PIPE=$(MAC_PIPE) --Mdir $(PODIR) $(RTL) $(PERTB) -o isa_v01_perf
+	    -GMAC_PIPE=$(MAC_PIPE) -GMAC_J=$(MAC_J) --Mdir $(PODIR) $(RTL) $(PERTB) -o isa_v01_perf
 
 # A/B reference: identical RTL, 2-cycle MAC schedule (no MAC pipeline)
 mac2:
 	$(MAKE) MAC_PIPE=0 test
 	$(MAKE) MAC_PIPE=0 perf
+
+# wide GEMM path: one row of up to 8 output elements per MAC pass
+mac8:
+	$(MAKE) MAC_J=8 test
+	$(MAKE) MAC_J=8 perf
 
 # -- tests ---------------------------------------------------------------------
 test: spec lint vectors $(SIM)

@@ -152,6 +152,10 @@ package isa_v01_pkg;
     // one beat and issues the next in the same cycle, so a K-long reduction costs
     // K cycles (1 MAC/cycle) instead of 2K. MAC_PIPE=0 falls back to the
     // 2-cycle-per-MAC schedule for A/B comparisons (same arithmetic, same order).
+    //
+    // MAC_J=8 wide path (isa_v01_gemm): one row of N<=8 output elements is
+    // accumulated in parallel per pass, so a row costs max(K, N) cycles. G_CWAIT
+    // drains the pending C writes / C prefetches of a row when K < N.
     localparam [2:0] G_IDLE   = 3'd0;
     localparam [2:0] G_LOAD   = 3'd1;
     localparam [2:0] G_LOAD2  = 3'd2;
@@ -159,6 +163,7 @@ package isa_v01_pkg;
     localparam [2:0] G_MAC    = 3'd4;
     localparam [2:0] G_STORE  = 3'd5;
     localparam [2:0] G_DONE   = 3'd6;
+    localparam [2:0] G_CWAIT  = 3'd7;
 
 endpackage
 
