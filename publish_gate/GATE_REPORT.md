@@ -4,8 +4,8 @@
 
 | Field | Value |
 | :--- | :--- |
-| Target root | `/workspace/OpenNPU-5m7cmvc3` |
-| Generated | `2027-01-01 00:50:13 +0800` |
+| Target root | `/workspace` |
+| Generated | `2027-01-01 13:01:47 +0800` |
 | Gate version | `1.0.0` |
 | Strict mode | yes (community warnings are failures) |
 | Prototype requirement | required |
@@ -15,8 +15,8 @@
 
 | Status | Count | Meaning |
 | :--- | ---: | :--- |
-| PASS | 29 | Check executed and matched expectations. |
-| WARN | 1 | Not blocking, but review before publishing. |
+| PASS | 35 | Check executed and matched expectations. |
+| WARN | 2 | Not blocking, but review before publishing. |
 | FAIL | 0 | Blocking; exit code is 1. |
 | SKIP | 0 | Not executed; **not** a pass. |
 
@@ -35,7 +35,7 @@
 - **PASS** `component-licenses` — Found 1 component license file(s).
   - Evidence: `LICENSES/GPL-2.0-only.txt → GPL-2.0`
 - **PASS** `agpl-scan` — No AGPL license text or AGPL SPDX headers detected.
-  - Evidence: `scanned 879 files (excluding .git and publish_gate/)`
+  - Evidence: `scanned 877 files (excluding .git and publish_gate/)`
 - **PASS** `agpl-documentation` — AGPL-3.0 is documented as external-evaluation-only and not redistributed; no AGPL code or SPDX headers were found.
   - Evidence: `file=docs/third_party_licenses.md`
   - Evidence: `policy markers present: no committed third-party weights; external-evaluation-only policy; never redistributed; zero AGPL code; YOLOv8n marked external-only`
@@ -51,6 +51,10 @@
   - Evidence: `isa_v01_rtl/LICENSE`
 - **PASS** `prototype-license:isa_v01_compiler` — isa_v01_compiler/ carries a license file (Apache-2.0).
   - Evidence: `isa_v01_compiler/LICENSE`
+- **PASS** `prototype-license:isa_v02_rtl` — isa_v02_rtl/ carries a license file (Apache-2.0).
+  - Evidence: `isa_v02_rtl/LICENSE`
+- **PASS** `prototype-license:isa_v02_compiler` — isa_v02_compiler/ carries a license file (Apache-2.0).
+  - Evidence: `isa_v02_compiler/LICENSE`
 
 ### Sensitive information
 
@@ -60,13 +64,11 @@
 
 ### Large files & build artifacts
 
-- **WARN** `size-thresholds` — 3 file(s) are 5 MiB or larger (0 at/above the 50 MiB warning line).
-  - Evidence: `26.91 MiB — github_ready.bundle (untracked)`
-  - Evidence: `27.71 MiB — github_ready.zip (untracked)`
+- **WARN** `size-thresholds` — 1 file(s) are 5 MiB or larger (0 at/above the 50 MiB warning line).
   - Evidence: `18.77 MiB — fpga/zcu102/fixtures/smoke_high_ddr_stitch/image.bin (tracked)`
   - Fix: Review whether these files belong in Git. GitHub warns above 50 MiB and rejects above 100 MiB. Prefer release/Hugging Face assets or documented Git LFS; note that LFS adds clone cost and quotas.
 - **PASS** `artifact-scan` — No tracked build artifacts found.
-  - Evidence: `61 ignored build artifact(s) present in the working tree (not publishable)`
+  - Evidence: `60 ignored build artifact(s) present in the working tree (not publishable)`
 - **PASS** `gitignore-coverage` — .gitignore covers the required generic build/secret patterns.
   - Evidence: `file=.gitignore`
   - Evidence: `84 rule(s) checked`
@@ -94,13 +96,13 @@
 - **PASS** `isa_v01_rtl-toolchain` — Verilator 5.32 and make are available.
   - Evidence: `verilator --version → Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
 - **PASS** `isa_v01_rtl-lint` — make lint passed.
-  - Evidence: `$ make lint (cwd=isa_v01_rtl, exit=0, 0.2s)`
-  - Evidence: `verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts --Mdir /workspace/OpenNPU-5m7cmvc3/isa_v01_rtl/build/obj_dir rtl/isa_v01_pkg.sv rtl/isa_v01_attn.sv rtl/isa_v01_desc_table.sv rtl/isa_v01_frontend.sv rtl/isa_v01_gemm.sv rtl/isa_v01_mem.sv rtl/isa_v01_pkt_queue.sv rtl/isa_v01`
+  - Evidence: `$ make lint (cwd=isa_v01_rtl, exit=0, 0.1s)`
+  - Evidence: `verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts --Mdir /workspace/isa_v01_rtl/build/obj_dir rtl/isa_v01_pkg.sv rtl/isa_v01_attn.sv rtl/isa_v01_desc_table.sv rtl/isa_v01_frontend.sv rtl/isa_v01_gemm.sv rtl/isa_v01_mem.sv rtl/isa_v01_pkt_queue.sv rtl/isa_v01_scoreboard.sv rt`
   - Evidence: `- V e r i l a t i o n   R e p o r t: Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
   - Evidence: `- Verilator: Built from 0.423 MB sources in 11 modules, into 0.134 MB in 6 C++ files needing 0.000 MB`
-  - Evidence: `- Verilator: Walltime 0.048 s (elab=0.007, cvt=0.023, bld=0.000); cpu 0.040 s on 1 threads; alloced 11.922 MB`
+  - Evidence: `- Verilator: Walltime 0.042 s (elab=0.007, cvt=0.019, bld=0.000); cpu 0.041 s on 1 threads; alloced 11.922 MB`
 - **PASS** `isa_v01_rtl-test` — make test passed.
-  - Evidence: `$ make test (cwd=isa_v01_rtl, exit=0, 1.0s)`
+  - Evidence: `$ make test (cwd=isa_v01_rtl, exit=0, 0.5s)`
   - Evidence: `[ RUN  ] accum_4x4x4`
   - Evidence: `[PASS ] accum_4x4x4  cycles=332`
   - Evidence: `[ RUN  ] attn_decode_d8_s8`
@@ -126,22 +128,64 @@
   - Evidence: `[ RUN  ] oob_desc`
   - Evidence: `[PASS ] oob_desc  cycles=5`
   - Evidence: `... (+1 more)`
+- **PASS** `isa_v02_rtl-toolchain` — Verilator 5.32 and make are available.
+  - Evidence: `verilator --version → Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
+- **PASS** `isa_v02_rtl-lint` — make lint passed.
+  - Evidence: `$ make lint (cwd=isa_v02_rtl, exit=0, 0.1s)`
+  - Evidence: `verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts -GMAC_PIPE=1 --Mdir /workspace/isa_v02_rtl/build/obj_dir rtl/isa_v01_pkg.sv rtl/isa_v01_attn.sv rtl/isa_v01_desc_table.sv rtl/isa_v01_frontend.sv rtl/isa_v01_gemm.sv rtl/isa_v01_mem.sv rtl/isa_v01_pkt_queue.sv rtl/isa_v01_sco`
+  - Evidence: `- V e r i l a t i o n   R e p o r t: Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
+  - Evidence: `- Verilator: Built from 0.442 MB sources in 11 modules, into 0.151 MB in 6 C++ files needing 0.000 MB`
+  - Evidence: `- Verilator: Walltime 0.045 s (elab=0.008, cvt=0.021, bld=0.000); cpu 0.045 s on 1 threads; alloced 12.215 MB`
+- **PASS** `isa_v02_rtl-test` — make test passed.
+  - Evidence: `$ make test (cwd=isa_v02_rtl, exit=0, 0.6s)`
+  - Evidence: `    region 0x3000: token 2 @cycle 369, token 3 @cycle 439, dep_stall=356`
+  - Evidence: `[PASS ] attn_dep_chain  cycles=439`
+  - Evidence: `[ RUN  ] attn_oob`
+  - Evidence: `[PASS ] attn_oob  cycles=5`
+  - Evidence: `[ RUN  ] attn_s1`
+  - Evidence: `[PASS ] attn_s1  cycles=61`
+  - Evidence: `[ RUN  ] dep_unsatisfied`
+  - Evidence: `    region 0x3000: token 1 @cycle 522, token 2 @cycle 1040, dep_stall=7986`
+  - Evidence: `[PASS ] dep_unsatisfied  cycles=8000`
+  - Evidence: `[ RUN  ] dependency_2pkt`
+  - Evidence: `    region 0x3000: token 1 @cycle 522, token 2 @cycle 1040, dep_stall=514`
+  - Evidence: `[PASS ] dependency_2pkt  cycles=1040`
+  - Evidence: `[ RUN  ] gemm_8x8x8`
+  - Evidence: `[PASS ] gemm_8x8x8  cycles=522`
+  - Evidence: `[ RUN  ] gemv_1x8x8`
+  - Evidence: `[PASS ] gemv_1x8x8  cycles=74`
+  - Evidence: `[ RUN  ] oob_desc`
+  - Evidence: `[PASS ] oob_desc  cycles=5`
+  - Evidence: `[ RUN  ] overlap_attn_gemm`
+  - Evidence: `    overlap: GEMM and ATTN both busy for 286 cycles`
+  - Evidence: `[PASS ] overlap_attn_gemm  cycles=528`
+  - Evidence: `[ RUN  ] overlap_gemm_attn`
+  - Evidence: `    overlap: GEMM and ATTN both busy for 292 cycles`
+  - Evidence: `[PASS ] overlap_gemm_attn  cycles=522`
+  - Evidence: `... (+1 more)`
 - **PASS** `isa_v01_compiler` — Python tests passed via pytest.
-  - Evidence: `$ python -m pytest -q (runner=pytest, cwd=isa_v01_compiler, exit=0, 2.0s)`
+  - Evidence: `$ python -m pytest -q (runner=pytest, cwd=isa_v01_compiler, exit=0, 2.4s)`
   - Evidence: `test files: 4`
   - Evidence: `.............................................................. [ 78%]`
   - Evidence: `.................                                                [100%]`
-  - Evidence: `79 passed, 18 subtests passed in 1.09s`
+  - Evidence: `79 passed, 18 subtests passed in 1.51s`
+- **PASS** `isa_v02_compiler` — Python tests passed via pytest.
+  - Evidence: `$ python -m pytest -q (runner=pytest, cwd=isa_v02_compiler, exit=0, 3.1s)`
+  - Evidence: `test files: 5`
+  - Evidence: `........................................................................................................ [ 88%]`
+  - Evidence: `..............                                                   [100%]`
+  - Evidence: `118 passed, 192 subtests passed in 2.23s`
 
 ### Git hygiene
 
-- **PASS** `branch-remote` — Current branch: isa-v0.2; 2 remote line(s) configured (report only).
-  - Evidence: `branch=isa-v0.2`
-  - Evidence: `origin	https://github.com/zhtqq325/OpenNPU.git (fetch)`
-  - Evidence: `origin	https://github.com/zhtqq325/OpenNPU.git (push)`
+- **PASS** `branch-remote` — Current branch: feat/isa-v02-gate; 2 remote line(s) configured (report only).
+  - Evidence: `branch=feat/isa-v02-gate`
+  - Evidence: `origin	https://github.com/zhtqq325/OpenNPU (fetch)`
+  - Evidence: `origin	https://github.com/zhtqq325/OpenNPU (push)`
   - Fix: Verify the remote points at your fork, not the upstream project. The gate never pushes; detached HEAD should be resolved onto a branch.
-- **PASS** `worktree-status` — Working tree is clean.
-  - Evidence: `git status --porcelain → (empty)`
+- **WARN** `worktree-status` — Working tree has 1 uncommitted or untracked path(s).
+  - Evidence: ` M publish_gate/GATE_REPORT.md`
+  - Fix: Commit intentional changes before publishing. Untracked files will not be in the published commit.
 - **PASS** `diff-check` — git diff --check found no whitespace errors.
   - Evidence: `exit=0`
 - **PASS** `diff-check-staged` — git diff --cached --check found no whitespace errors.
@@ -149,31 +193,35 @@
 
 ### GitHub Actions
 
-- **PASS** `workflow:.github/workflows/ci.yml` — Workflow structure looks valid (text-level structural check (PyYAML not installed)).
+- **PASS** `workflow:.github/workflows/ci.yml` — Workflow structure looks valid (PyYAML safe_load).
   - Evidence: `.github/workflows/ci.yml`
 - **PASS** `workflow-permissions:.github/workflows/ci.yml` — Workflow declares explicit permissions.
   - Evidence: `.github/workflows/ci.yml`
-- **PASS** `template:isa_v01_gate.yml` — Workflow template is structurally valid (text-level structural check (PyYAML not installed)).
+- **PASS** `template:isa_v01_gate.yml` — Workflow template is structurally valid (PyYAML safe_load).
   - Evidence: `publish_gate/github/isa_v01_gate.yml`
+- **PASS** `template:isa_v02_gate.yml` — Workflow template is structurally valid (PyYAML safe_load).
+  - Evidence: `publish_gate/github/isa_v02_gate.yml`
 
 ## Environment
 
 | Tool | Version / state |
 | :--- | :--- |
-| python | `3.11.18 (/tmp/venv-v02/bin/python)` |
+| python | `3.14.11 (/root/.pyenv/versions/3.14.11/bin/python3)` |
 | platform | `linux` |
-| git | `git version 2.47.3` |
-| make | `GNU Make 4.4.1` |
+| git | `git version 2.43.0` |
+| make | `GNU Make 4.3` |
 | verilator | `Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)` |
-| pytest | `pytest 9.1.1` |
-| pyyaml | `not installed` |
+| pytest | `pytest 9.2.0` |
+| pyyaml | `installed` |
 | isa_v01_rtl | `present` |
 | isa_v01_compiler | `present` |
+| isa_v02_rtl | `present` |
+| isa_v02_compiler | `present` |
 
 ## Green definition
 
 - **Green for this run:** exit code `0` and no `FAIL` row. `WARN` rows are advisory; `SKIP` rows are not coverage.
-- **Green for release:** no `FAIL`, no unexpected `SKIP` for `isa_v01_rtl/` or `isa_v01_compiler/`, and all warnings reviewed. Use `--require-prototypes` so a missing prototype cannot pass.
+- **Green for release:** no `FAIL`, no unexpected `SKIP` for `isa_v01_rtl/`, `isa_v01_compiler/`, `isa_v02_rtl/` or `isa_v02_compiler/`, and all warnings reviewed. Use `--require-prototypes` so a missing prototype cannot pass.
 - **Strict:** `--strict` turns missing community-standard files (CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue/PR templates) into failures.
 
 ## Scope and limitations
