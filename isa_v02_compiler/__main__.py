@@ -4,6 +4,7 @@
     build     compile the decode step, execute it, write program.bin + manifest
     vectors   write RTL test vectors for the compiled segments
     v02       compile + run the two GQA / int8-KV configurations
+    multichip master-slave scale-out: partition, bit-exact run, scaling table
     all       check + build + vectors + v02 (the default)
 
 Everything is written under ``--out`` and nothing outside this package is
@@ -16,7 +17,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import compiler, isa, tiny_decoder, vectors
+from . import compiler, isa, tiny_decoder, vectors, multichip
 
 
 def cmd_check(_args: argparse.Namespace) -> int:
@@ -167,11 +168,59 @@ def cmd_v02(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_multichip(args: argparse.Namespace) -> int:
+    isa.self_check()
+    built = tiny_decoder.prepare(seed=args.seed, policy=args.policy)
+    initial = multichip.initial_image(built)
+    table = multichip.scalability_table(built.program, tuple(args.chips))
+
+    # bit-exactness at the reference width: every buffer the multi-chip run
+    # writes must match the single-chip golden byte for byte
+    golden, _ = built.run()
+    plan = multichip.partition_program(built.program, args.verify)
+    run = multichip.run_multichip(plan, initial)
+    diverged = []
+    buffers = sorted({name for chip in plan.chips
+                      for name in plan.chip_writes[chip.chip_id]})
+    for name in buffers:
+        buf = built.program.memmap[name]
+        if run.distributed_bytes(name) != golden.read_bytes(buf.addr, buf.size):
+            diverged.append(name)
+    problems = plan.validate()
+    ok = run.ok and not diverged and not problems
+
+    report = {"t1_cycles": table["t1_cycles"], "rows": table["rows"],
+              "verify": {"n_chips": args.verify, "buffers": len(buffers),
+                         "diverged": diverged, "problems": problems,
+                         "fault": run.message, "ok": ok}}
+    out = Path(args.out) / "multichip"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "multichip.json").write_text(json.dumps(report, indent=1) + "\n")
+    print(f"[multichip] t1={table['t1_cycles']} cyc; verify n={args.verify}: "
+          f"{len(buffers)} buffers bit-exact, {len(plan.chips)} slaves, "
+          f"{sum(len(c.links_out) for c in plan.chips)} links "
+          f"({'OK' if ok else 'FAILED'})")
+    for row in table["rows"]:
+        print(f"  N={row['n_chips']} G={row['groups']} "
+              f"period={row['period']:6d} latency={row['latency']:6d} "
+              f"speedup={row['speedup']:5.3f}x eff={row['efficiency']:.3f}")
+    print(f"[multichip] {out / 'multichip.json'}")
+    return 0 if ok else 1
+
+
+def _chip_counts(text: str) -> tuple[int, ...]:
+    counts = tuple(sorted({int(part) for part in text.split(",") if part.strip()}))
+    if not counts or any(n < 1 for n in counts):
+        raise argparse.ArgumentTypeError(f"bad chip counts: {text}")
+    return counts
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="isa_v02_compiler", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", nargs="?", default="all",
-                        choices=("check", "build", "vectors", "v02", "all"))
+                        choices=("check", "build", "vectors", "v02",
+                                 "multichip", "all"))
     parser.add_argument("--out", default="build", help="output directory (default: build)")
     parser.add_argument("--seed", type=int, default=20240101, help="model/weight seed")
     parser.add_argument("--policy", default="balanced",
@@ -179,9 +228,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="attention operand scale policy")
     parser.add_argument("--all", action="store_true",
                         help="vectors: emit every segment, not the curated subset")
+    parser.add_argument("--chips", default="1,2,4,8", type=_chip_counts,
+                        help="multichip: comma-separated slave counts to tabulate")
+    parser.add_argument("--verify", type=int, default=4,
+                        help="multichip: slave count for the bit-exact run")
     args = parser.parse_args(argv)
     handler = {"check": cmd_check, "build": cmd_build, "vectors": cmd_vectors,
-               "v02": cmd_v02, "all": cmd_all}[args.command]
+               "v02": cmd_v02, "multichip": cmd_multichip, "all": cmd_all}[args.command]
     return handler(args)
 
 
