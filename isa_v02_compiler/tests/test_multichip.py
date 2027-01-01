@@ -61,6 +61,13 @@ class MultichipTest(unittest.TestCase):
             buf = self.built.program.memmap[lk.buffer]
             self.assertGreaterEqual(lk.offset, 0)
             self.assertLessEqual(lk.offset + lk.nbytes, buf.size)
+            # the payload is exactly the producer-writes / consumer-reads
+            # intersection -- no byte is shipped that nobody reads
+            ws, we = plan.chip_writes[lk.src_chip][lk.buffer]
+            rs, re = plan.chip_reads[lk.dst_chip][lk.buffer]
+            lo, hi = max(ws, rs), min(we, re)
+            self.assertEqual((lk.offset, lk.nbytes),
+                             (lo - buf.addr, hi - lo))
         self.assertEqual(plan.validate(), [])
         # every cross-chip byte is a decode activation, not a weight stream
         weights = {"w_qkv", "w_o", "w1", "w2", "wv"}
@@ -124,9 +131,15 @@ class MultichipTest(unittest.TestCase):
         deep = [rows[(n, 1)]["speedup"] for n in (1, 2, 4, 8)]
         self.assertEqual(deep, sorted(deep))
         self.assertLess(deep[-1], 8.0)                    # pipeline saturation
+        # minimax cut: the deepest pipeline stays within 6% of the ideal
+        # stage (greedy cuts measured 7392 against the 6758 optimum here)
+        self.assertLessEqual(rows[(8, 1)]["max_stage"], 6800)
         for (n, g), r in rows.items():
             self.assertLessEqual(r["efficiency"], 1.0 + 1e-9, (n, g))
             self.assertGreater(r["latency"], 0)
+            self.assertGreater(r["master_round"], 0)
+            # the master port never binds at the default link model
+            self.assertEqual(r["bottleneck"], "pipeline", (n, g))
         # pure data parallel: G groups of 1 chip, perfect throughput scaling
         self.assertEqual(rows[(8, 8)]["speedup"], 8.0)
         # and its latency stays the single-chip latency (no pipeline depth)

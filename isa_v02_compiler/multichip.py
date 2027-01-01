@@ -303,6 +303,52 @@ def _cut_allowed(program: compiler.Program, step: dict) -> bool:
     return first.desc is None or first.chain_pos == 0
 
 
+def _balanced_groups(program: compiler.Program, steps: list[dict], n_chips: int,
+                     step_cycles) -> list[list[int]]:
+    """Minimax split of the step list into ``n_chips`` contiguous groups.
+
+    Greedy "cut once the current chip reaches T1/N" starves the last chips
+    whenever the safe boundaries are unevenly spaced (measured at N=8:
+    max stage 7392 cycles against a 6758 optimum).  The minimax split over
+    the allowed cut boundaries is a tiny DP -- exactly optimal for the
+    stage sums, which dominate the pipeline period.
+    """
+    n = len(steps)
+    if n_chips > n:
+        raise isa.IsaError(f"cannot split {n} steps across {n_chips} chips")
+    cutset = {i for i in range(1, n) if _cut_allowed(program, steps[i])}
+    if n_chips > 1 and len(cutset) < n_chips - 1:
+        raise isa.IsaError(f"cannot split into {n_chips} chips: "
+                           f"only {len(cutset)} cut boundaries available")
+    pre = [0] * (n + 1)
+    for i in range(n):
+        pre[i + 1] = pre[i] + step_cycles(steps[i])
+    inf = float("inf")
+    best: list[list[float]] = [[inf] * (n_chips + 1) for _ in range(n + 1)]
+    best[0][0] = 0.0
+    arg = [[0] * (n_chips + 1) for _ in range(n + 1)]
+    for j in range(1, n + 1):
+        for m in range(1, min(j, n_chips) + 1):
+            b, p_best = inf, -1
+            for p in range(m - 1, j):
+                if p > 0 and p not in cutset:
+                    continue
+                if best[p][m - 1] == inf:
+                    continue
+                cand = max(best[p][m - 1], pre[j] - pre[p])
+                if cand < b:
+                    b, p_best = cand, p
+            best[j][m], arg[j][m] = b, p_best
+    groups: list[list[int]] = [[] for _ in range(n_chips)]
+    j = n
+    for m in range(n_chips, 0, -1):
+        p = arg[j][m]
+        groups[m - 1] = list(range(p, j))
+        j = p
+    return groups
+
+
+
 def _remap_descriptor(raw: int, delta_of) -> int:
     d = isa.decode_descriptor(raw)
     if isinstance(d, isa.GemmDescriptor):
@@ -338,8 +384,8 @@ def partition_program(program: compiler.Program, n_chips: int,
                       link: LinkModel | None = None) -> MultiChipPlan:
     """Split the ordered program across ``n_chips`` slave chips.
 
-    Contiguous in program order (dependencies stay forward), balanced by
-    estimated cycles, cut only at safe boundaries.  Every chip gets its
+    Contiguous in program order (dependencies stay forward), minimax-balanced
+    on estimated cycles over the allowed cut boundaries.  Every chip gets its
     own 64 KiB store image; descriptors are re-based, packets are not.
     """
     if n_chips < 1:
@@ -351,17 +397,7 @@ def partition_program(program: compiler.Program, n_chips: int,
     def step_cycles(step: dict) -> int:
         return program.segments[step["segment"]].est_cycles if step["kind"] == "isa" else 0
 
-    total = sum(step_cycles(s) for s in steps)
-    target = total / n_chips
-    groups: list[list[int]] = [[] for _ in range(n_chips)]
-    cycles = [0] * n_chips
-    ci = 0
-    for i, step in enumerate(steps):
-        if (i and ci < n_chips - 1 and groups[ci]
-                and _cut_allowed(program, step) and cycles[ci] >= target):
-            ci += 1
-        groups[ci].append(i)
-        cycles[ci] += step_cycles(step)
+    groups = _balanced_groups(program, steps, n_chips, step_cycles)
 
     chips: list[ChipPlan] = []
     chip_reads: list[dict[str, tuple[int, int]]] = []
@@ -432,7 +468,9 @@ def _derive_links(plan: MultiChipPlan) -> None:
     """Create one LINK per (producer chip, consumer chip, buffer range).
 
     Links always point forward because the split is contiguous in program
-    order and the single-chip program is sequentially correct.
+    order and the single-chip program is sequentially correct.  The payload
+    is the intersection of the producer's write extent with the consumer's
+    read extent -- the consumer never needs bytes it does not read.
     """
     seen: set[tuple[int, int, str, int, int]] = set()
     for consumer, reads in enumerate(plan.chip_reads):
@@ -441,11 +479,12 @@ def _derive_links(plan: MultiChipPlan) -> None:
                 if producer == consumer or bufname not in writes:
                     continue
                 ws, we = writes[bufname]
-                if we <= rs or ws >= re:
+                lo, hi = max(ws, rs), min(we, re)
+                if lo >= hi:
                     continue
                 buf = plan.program.memmap[bufname]
-                offset = ws - buf.addr
-                nbytes = we - ws
+                offset = lo - buf.addr
+                nbytes = hi - lo
                 key = (producer, consumer, bufname, offset, nbytes)
                 if key in seen:
                     continue
@@ -598,10 +637,15 @@ def scalability_table(program: compiler.Program,
 
     ``groups == 1`` is one deep pipeline (latency-optimal); ``groups == G``
     is G data-parallel pipelines of N/G chips (throughput-optimal, weights
-    replicated G times).  The master is not counted in N.
+    replicated G times).  The master is not counted in N: each round it
+    dispatches one token embedding per group and gathers one logits vector
+    per group, so the master port bounds throughput at
+    ``groups * t1 / master_round`` -- reported per row as ``bottleneck``.
     """
     link = link or LinkModel()
     t1 = sum(seg.est_cycles for seg in program.segments)
+    x_bytes = program.memmap["x_i8"].size
+    logits_bytes = program.memmap["acc_logits"].size
     cache: dict[int, MultiChipPlan] = {}
 
     def plan_for(chips: int) -> MultiChipPlan:
@@ -614,10 +658,16 @@ def scalability_table(program: compiler.Program,
         for groups in sorted({g for g in (1, 2, 4, 8) if n % g == 0 and g <= n}):
             per = n // groups
             plan = plan_for(per)
-            speedup = groups * t1 / plan.period()
+            period = plan.period()
+            master_round = groups * (link.transfer(x_bytes)
+                                     + link.transfer(logits_bytes))
+            bound = max(period, master_round)
+            speedup = groups * t1 / bound
             rows.append({
                 "n_chips": n, "groups": groups, "per_pipeline": per,
-                "period": plan.period(), "latency": plan.latency(),
+                "period": period, "latency": plan.latency(),
+                "master_round": master_round,
+                "bottleneck": "master" if master_round > period else "pipeline",
                 "speedup": round(speedup, 3),
                 "efficiency": round(speedup / n, 3),
                 "max_stage": max(c.stage_cycles for c in plan.chips),
