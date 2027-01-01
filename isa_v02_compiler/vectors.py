@@ -41,7 +41,7 @@ def regions_for(segment: compiler.Segment) -> list[tuple[int, int]]:
         if desc is None:                            # v0.2 control packet: no writes
             continue
         if isinstance(desc, isa.GemmDescriptor):
-            region = (desc.base_c, desc.n)          # m = 1, so one contiguous row
+            region = (desc.base_c, desc.m * desc.n)  # m rows x n words, contiguous
         else:
             region = (desc.base_o, desc.d)
         if region not in out:

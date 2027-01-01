@@ -308,12 +308,48 @@ def calibrate(model: ModelWeights, tokens: Sequence[int], policy: str) -> QuantS
     )
 
 
+def calibrate_batch(model: ModelWeights, rows: Sequence[Sequence[int]],
+                    policy: str) -> QuantSpec:
+    """Batch-decode calibration: ranges over every row and every prompt position.
+
+    Each row is an independent sequence, so its token stream is calibrated on
+    its own -- concatenating rows would mix unrelated ranges and overestimate.
+    """
+    ranges = {"x": 0.0, "x1": 0.0, "x2": 0.0, "hidden": 0.0, "x3": 0.0}
+    kv_peak = 0.0
+    for row in rows:
+        for t in range(1, len(row) + 1):
+            out = float_forward(model, row[:t])
+            for key in ranges:
+                ranges[key] = max(ranges[key], float(np.max(np.abs(out[key]))))
+            kv_peak = max(kv_peak, float(np.max(np.abs(out["k_all"]))),
+                          float(np.max(np.abs(out["v_all"]))))
+
+    def scale(peak: float) -> float:
+        return peak / INT8_MAX if peak > 0 else 1.0
+
+    q_qkv, s_qkv = quantize_weights(model.w_qkv)
+    w_o, s_o = quantize_weights(model.w_o)
+    w1, s_1 = quantize_weights(model.w1)
+    w2, s_2 = quantize_weights(model.w2)
+    wv, s_v = quantize_weights(model.w_vocab)
+    return QuantSpec(
+        s_x=scale(ranges["x"]), s1=scale(ranges["x1"]),
+        s_attn=attention_scale(policy, kv_peak),
+        s2=scale(ranges["x2"]), s_h=scale(ranges["hidden"]),
+        s3=scale(ranges["x3"]),
+        w_qkv=s_qkv, w_o=s_o, w1=s_1, w2=s_2, w_vocab=s_v,
+        policy=policy,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Buffers and program construction
 # ---------------------------------------------------------------------------
 @dataclass
 class DecodeLayout:
     memmap: MemoryMap
+    batch: int
     w_qkv: compiler.Buffer
     w_o: compiler.Buffer
     w1: compiler.Buffer
@@ -336,10 +372,58 @@ class DecodeLayout:
     acc_logits: compiler.Buffer
 
 
-def plan_layout() -> DecodeLayout:
+def plan_layout(batch: int = 1) -> DecodeLayout:
+    """Place every tensor of a decode step in the unified store.
+
+    ``batch`` stacks that many independent decode rows (batch x KV cache and
+    batch x activations) so one GEMM tile computes all rows at once (m = batch).
+    For batch > 1 six buffers reuse an earlier buffer's block once its lifetime
+    has ended, which is what makes 8 rows fit in the 64 KiB store:
+
+    * ``o8`` <- ``x1`` (x1 is read by the QKV GEMM before o_pack writes o8)
+    * ``x2`` <- ``x_in`` (x_in is read by the o-preseed before ln2 writes x2)
+    * ``o32`` <- ``acc_qkv`` (the QKV accumulator is dead after requant)
+    * ``acc_o`` <- ``k_cache`` (the K cache is dead after attention)
+    * ``acc_down`` <- ``acc_o`` (ffn_preseed reads acc_o, then rewrites the
+      same words as the ffn-down accumulator -- host steps read fully before
+      writing, so the hand-off is safe)
+    * ``acc_logits`` <- ``acc_up`` (relu releases acc_up before the LM head)
+    """
     mm = MemoryMap()
+    B = int(batch)
+    if B > 1:
+        lay = DecodeLayout(
+            memmap=mm,
+            batch=B,
+            w_qkv=mm.alloc("w_qkv_t", H * QKV, align=16, kind="weights"),
+            w_o=mm.alloc("w_o_t", H * H, align=16, kind="weights"),
+            w1=mm.alloc("w1_t", H * FFN, align=16, kind="weights"),
+            w2=mm.alloc("w2_t", FFN * H, align=16, kind="weights"),
+            wv=mm.alloc("wv_t", H * VOCAB, align=16, kind="weights"),
+            k_cache=mm.alloc("k_cache", B * SEQ * H, align=16),
+            v_cache=mm.alloc("v_cache", B * SEQ * H, align=16),
+            qkv8=mm.alloc("qkv_i8", B * QKV, align=16),
+            x_in=mm.alloc("x_i8", B * H, align=16),
+            x1=mm.alloc("x1_i8", B * H, align=16),
+            x3=mm.alloc("x3_i8", B * H, align=16),
+            h8=mm.alloc("h_i8", B * FFN, align=16),
+            acc_qkv=mm.alloc("acc_qkv", 4 * B * QKV, align=16, kind="int32"),
+            acc_up=mm.alloc("acc_up", 4 * B * FFN, align=16, kind="int32"),
+            o32=mm.alloc("o_i32", 4 * B * H, align=16, kind="int32",
+                         alias_of="acc_qkv"),
+            o8=mm.alloc("o_i8", B * H, align=16, alias_of="x1_i8"),
+            x2=mm.alloc("x2_i8", B * H, align=16, alias_of="x_i8"),
+            acc_o=mm.alloc("acc_o", 4 * B * H, align=16, kind="int32",
+                           alias_of="k_cache"),
+            acc_down=mm.alloc("acc_down", 4 * B * H, align=16, kind="int32",
+                              alias_of="acc_o"),
+            acc_logits=mm.alloc("acc_logits", 4 * B * VOCAB, align=16, kind="int32",
+                                alias_of="acc_up"),
+        )
+        return lay
     return DecodeLayout(
         memmap=mm,
+        batch=1,
         w_qkv=mm.alloc("w_qkv_t", H * QKV, align=16, kind="weights"),   # 64 x 192
         w_o=mm.alloc("w_o_t", H * H, align=16, kind="weights"),        # 64 x 64
         w1=mm.alloc("w1_t", H * FFN, align=16, kind="weights"),        # 64 x 128
@@ -376,19 +460,43 @@ def _dst(buf: compiler.Buffer, scale: float) -> dict:
     return {"name": buf.name, "addr": buf.addr, "scale": float(scale)}
 
 
-def build_program(model: ModelWeights, quant: QuantSpec, tokens: Sequence[int],
-                  position: int, layout: DecodeLayout | None = None,
-                  policy_note: str = "") -> tuple[compiler.Program, DecodeLayout]:
-    """Compile the decode step for `tokens[-1]` at KV position `position`."""
-    lay = layout or plan_layout()
-    s = quant.s_attn
-    ops: list[compiler.Op_] = []
+def build_program(model: ModelWeights, quant: QuantSpec, tokens, position: int,
+                  layout: DecodeLayout | None = None, policy_note: str = "",
+                  batch: int = 1) -> tuple[compiler.Program, DecodeLayout]:
+    """Compile the decode step for `tokens[-1]` at KV position `position`.
 
-    # LN1 -> QKV projection (192 packets)
+    With ``batch = B > 1`` the step decodes B independent rows at once: `tokens`
+    is then a sequence of B token lists (one per row, all of equal length), the
+    layout carries B KV caches, every GEMM runs with m = B rows, and attention
+    emits one packet per row and head.  The per-row results land in row-major
+    C/O buffers, so row r's logits are at ``acc_logits + r*4*VOCAB``.
+    """
+    lay = layout or plan_layout(batch)
+    s = quant.s_attn
+    if batch > 1:
+        rows = [[int(t) for t in row] for row in tokens]
+        if len(rows) != batch:
+            raise compiler.IsaError(f"batch={batch} needs {batch} token rows, "
+                                    f"got {len(rows)}")
+        if any(len(row) != len(rows[0]) for row in rows):
+            raise compiler.IsaError("all batch rows must decode at the same KV position")
+        position = len(rows[0]) - 1
+    else:
+        rows = [[int(t) for t in tokens]]
+
+    def tiled(weights: Sequence[float], base: float) -> list[float]:
+        vals = [float(base) * float(w) for w in weights]
+        return vals * batch if batch > 1 else vals
+
+    ops: list[compiler.Op_] = []
+    extra = {"rows": batch} if batch > 1 else {}
+
+    # LN1 -> QKV projection (192 packets per batch row stacked into m = batch)
     ops.append(HostStep(
         name="ln1", op="layernorm",
         params={
             "n": H,
+            **extra,
             "src": _src(lay.x_in, "int8", quant.s_x),
             "dst": _dst(lay.x1, quant.s1),
             "gamma": [float(v) for v in model.ln1_g],
@@ -398,48 +506,56 @@ def build_program(model: ModelWeights, quant: QuantSpec, tokens: Sequence[int],
         note="LayerNorm is not an ISA op (isa.GAPS no-vector-op)",
     ))
     ops.append(MatMul(name="qkv", a=lay.x1, b=lay.w_qkv, c=lay.acc_qkv, n=QKV, k=H,
-                      tag="QKV projection"))
+                      m=batch, tag="QKV projection"))
 
-    # per-channel accumulator -> int8 QKV, then append K/V row `position`
+    # per-channel accumulator -> int8 QKV, then append each row's K/V row
     ops.append(HostStep(
         name="qkv_requant", op="requant",
         params={
             "n": QKV,
-            "src": _src(lay.acc_qkv, "int32", [quant.s1 * v for v in quant.w_qkv]),
+            **extra,
+            "src": _src(lay.acc_qkv, "int32", tiled(quant.w_qkv, quant.s1)),
             "dst": _dst(lay.qkv8, s),
             "relu": False, "clip": True,
         },
         note="per-output-channel rescale + int8 clamp",
     ))
-    ops.append(HostStep(
-        name="kv_append_k", op="memcpy",
-        params={"src_addr": lay.qkv8.addr + H, "dst_addr": lay.k_cache.addr + position * H,
-                "n": H},
-        note="no DMA opcode: host copies the new K row into the cache (isa.GAPS)",
-    ))
-    ops.append(HostStep(
-        name="kv_append_v", op="memcpy",
-        params={"src_addr": lay.qkv8.addr + 2 * H, "dst_addr": lay.v_cache.addr + position * H,
-                "n": H},
-        note="no DMA opcode: host copies the new V row into the cache (isa.GAPS)",
-    ))
-
-    # one ATTN packet per head (4 packets)
-    for h in range(HEADS):
-        ops.append(Attention(
-            name=f"attn_h{h}",
-            q=lay.qkv8.addr + h * D,
-            k=lay.k_cache.addr + h * D,
-            v=lay.v_cache.addr + h * D,
-            o=lay.o32.addr + 4 * h * D,
-            d=D, s=position + 1, stride_k=H, stride_v=H,
-            tag=f"head {h}",
+    for r in range(batch):
+        suffix = "" if batch == 1 else f"_r{r}"
+        ops.append(HostStep(
+            name=f"kv_append_k{suffix}", op="memcpy",
+            params={"src_addr": lay.qkv8.addr + r * QKV + H,
+                    "dst_addr": lay.k_cache.addr + r * SEQ * H + position * H,
+                    "n": H},
+            note="no DMA opcode: host copies the new K row into the cache (isa.GAPS)",
         ))
+        ops.append(HostStep(
+            name=f"kv_append_v{suffix}", op="memcpy",
+            params={"src_addr": lay.qkv8.addr + r * QKV + 2 * H,
+                    "dst_addr": lay.v_cache.addr + r * SEQ * H + position * H,
+                    "n": H},
+            note="no DMA opcode: host copies the new V row into the cache (isa.GAPS)",
+        ))
+
+    # one ATTN packet per row and head
+    for r in range(batch):
+        for h in range(HEADS):
+            suffix = "" if batch == 1 else f"_r{r}"
+            ops.append(Attention(
+                name=f"attn{suffix}_h{h}",
+                q=lay.qkv8.addr + r * QKV + h * D,
+                k=lay.k_cache.addr + r * SEQ * H + h * D,
+                v=lay.v_cache.addr + r * SEQ * H + h * D,
+                o=lay.o32.addr + 4 * r * H + 4 * h * D,
+                d=D, s=position + 1, stride_k=H, stride_v=H,
+                tag=f"row {r}, head {h}" if batch > 1 else f"head {h}",
+            ))
 
     # int32 O -> int8 A for the output projection (lossless byte pack)
     ops.append(HostStep(
         name="o_pack", op="pack_low_bytes",
-        params={"n": H, "src": _src(lay.o32, "int32", s), "dst": _dst(lay.o8, s)},
+        params={"n": H, **extra,
+                "src": _src(lay.o32, "int32", s), "dst": _dst(lay.o8, s)},
         note="O is a rounded weighted average of int8 V, so |O| <= 127: the pack is exact",
     ))
     # residual x + O-project output, folded into the accumulator
@@ -447,20 +563,22 @@ def build_program(model: ModelWeights, quant: QuantSpec, tokens: Sequence[int],
         name="o_preseed", op="preseed",
         params={
             "n": H,
-            "dst": _src(lay.acc_o, "int32", [s * v for v in quant.w_o]),
+            **extra,
+            "dst": _src(lay.acc_o, "int32", tiled(quant.w_o, s)),
             "values": _src(lay.x_in, "int8", quant.s_x),
         },
         note="residual add folded into C: ACCUM reads C before accumulating (isa.GAPS no-vector-op)",
     ))
     ops.append(MatMul(name="o_proj", a=lay.o8, b=lay.w_o, c=lay.acc_o, n=H, k=H,
-                      preseed=True, tag="output projection + residual"))
+                      m=batch, preseed=True, tag="output projection + residual"))
 
-    # LN2 -> FFN up (128 packets)
+    # LN2 -> FFN up (128 packets per batch row stacked into m = batch)
     ops.append(HostStep(
         name="ln2", op="layernorm",
         params={
             "n": H,
-            "src": _src(lay.acc_o, "int32", [s * v for v in quant.w_o]),
+            **extra,
+            "src": _src(lay.acc_o, "int32", tiled(quant.w_o, s)),
             "dst": _dst(lay.x2, quant.s2),
             "gamma": [float(v) for v in model.ln2_g],
             "beta": [float(v) for v in model.ln2_b],
@@ -469,12 +587,13 @@ def build_program(model: ModelWeights, quant: QuantSpec, tokens: Sequence[int],
         note="LayerNorm 2 (host step)",
     ))
     ops.append(MatMul(name="ffn_up", a=lay.x2, b=lay.w1, c=lay.acc_up, n=FFN, k=H,
-                      tag="FFN up projection"))
+                      m=batch, tag="FFN up projection"))
     ops.append(HostStep(
         name="ffn_relu", op="requant",
         params={
             "n": FFN,
-            "src": _src(lay.acc_up, "int32", [quant.s2 * v for v in quant.w1]),
+            **extra,
+            "src": _src(lay.acc_up, "int32", tiled(quant.w1, quant.s2)),
             "dst": _dst(lay.h8, quant.s_h),
             "relu": True, "clip": True,
         },
@@ -484,20 +603,22 @@ def build_program(model: ModelWeights, quant: QuantSpec, tokens: Sequence[int],
         name="ffn_preseed", op="preseed",
         params={
             "n": H,
-            "dst": _src(lay.acc_down, "int32", [quant.s_h * v for v in quant.w2]),
-            "values": _src(lay.acc_o, "int32", [s * v for v in quant.w_o]),
+            **extra,
+            "dst": _src(lay.acc_down, "int32", tiled(quant.w2, quant.s_h)),
+            "values": _src(lay.acc_o, "int32", tiled(quant.w_o, s)),
         },
         note="second residual (y1) folded into the FFN-down accumulator",
     ))
     ops.append(MatMul(name="ffn_down", a=lay.h8, b=lay.w2, c=lay.acc_down, n=H, k=FFN,
-                      preseed=True, tag="FFN down projection + residual"))
+                      m=batch, preseed=True, tag="FFN down projection + residual"))
 
-    # final LayerNorm -> LM head (128 packets)
+    # final LayerNorm -> LM head (128 packets per batch row stacked into m = batch)
     ops.append(HostStep(
         name="lnf", op="layernorm",
         params={
             "n": H,
-            "src": _src(lay.acc_down, "int32", [quant.s_h * v for v in quant.w2]),
+            **extra,
+            "src": _src(lay.acc_down, "int32", tiled(quant.w2, quant.s_h)),
             "dst": _dst(lay.x3, quant.s3),
             "gamma": [float(v) for v in model.lnf_g],
             "beta": [float(v) for v in model.lnf_b],
@@ -506,20 +627,28 @@ def build_program(model: ModelWeights, quant: QuantSpec, tokens: Sequence[int],
         note="final LayerNorm (host step)",
     ))
     ops.append(MatMul(name="logits", a=lay.x3, b=lay.wv, c=lay.acc_logits, n=VOCAB, k=H,
-                      tag="LM head"))
+                      m=batch, tag="LM head"))
 
     config = dict(CONFIG)
-    config.update({
-        "decode_token": int(tokens[-1]),
-        "kv_position": int(position),
-        "prompt_tokens": [int(t) for t in tokens[:-1]],
-        "attention_temperature": {
-            "raw_units": 8192,
-            "score_scale_product": s * s,
-            "target": math.sqrt(D) / 8192.0,
-            "policy": quant.policy,
-        },
-    })
+    if batch > 1:
+        config.update({
+            "batch": batch,
+            "decode_tokens": [int(row[-1]) for row in rows],
+            "kv_position": int(position),
+            "prompt_tokens": [[int(t) for t in row[:-1]] for row in rows],
+        })
+    else:
+        config.update({
+            "decode_token": int(rows[0][-1]),
+            "kv_position": int(position),
+            "prompt_tokens": [int(t) for t in rows[0][:-1]],
+        })
+    config["attention_temperature"] = {
+        "raw_units": 8192,
+        "score_scale_product": s * s,
+        "target": math.sqrt(D) / 8192.0,
+        "policy": quant.policy,
+    }
     program = compiler.compile_ops(ops, memmap=lay.memmap, config=config,
                                    quant=quant.to_json(), name_prefix="s")
     program.notes = [
@@ -581,14 +710,20 @@ def apply_host_step(mem: ref_exec.Memory, step: dict) -> dict:
     """Execute one host step; returns a small trace dict."""
     op = step["op"]
     n = int(step.get("n", 0))
+    rows = int(step.get("rows", 1))
+    count = n * rows
     if op == "layernorm":
-        x = _read_src(mem, step["src"], n)
-        y = layernorm(x, np.asarray(step["gamma"]), np.asarray(step["beta"]),
-                      float(step.get("eps", 1e-5)))
+        x = _read_src(mem, step["src"], count).reshape(rows, n)
+        gamma = np.asarray(step["gamma"])
+        beta = np.asarray(step["beta"])
+        eps = float(step.get("eps", 1e-5))
+        mu = x.mean(axis=1, keepdims=True)
+        var = x.var(axis=1, keepdims=True)
+        y = ((x - mu) / np.sqrt(var + eps) * gamma + beta).reshape(count)
         _write_i8(mem, step["dst"], y)
         return {"op": op, "n": n, "mean": float(x.mean()), "scale": float(step["dst"]["scale"])}
     if op == "requant":
-        x = _read_src(mem, step["src"], n)
+        x = _read_src(mem, step["src"], count)
         if step.get("relu"):
             x = np.maximum(x, 0.0)
         _write_i8(mem, step["dst"], x)
@@ -599,16 +734,17 @@ def apply_host_step(mem: ref_exec.Memory, step: dict) -> dict:
             trace["scales"] = len(step["dst"]["scales"])
         return trace
     if op == "preseed":
-        values = _read_src(mem, step["values"], n)
-        scales = np.asarray(step["dst"]["scales"] if "scales" in step["dst"] else
-                            [step["dst"]["scale"]] * n, dtype=np.float64)
+        values = _read_src(mem, step["values"], count)
+        per = step["dst"].get("scales")
+        scales = (np.asarray(per, dtype=np.float64) if per is not None
+                  else np.full(count, float(step["dst"]["scale"])))
         acc = np.rint(values / scales).astype(np.int64)
         for i, v in enumerate(acc):
             mem.write_u32(int(step["dst"]["addr"]) + 4 * i, int(v) & 0xFFFF_FFFF)
         return {"op": op, "n": n}
     if op == "pack_low_bytes":
         addr = int(step["src"]["addr"])
-        values = [mem.read_u32(addr + 4 * i) for i in range(n)]
+        values = [mem.read_u32(addr + 4 * i) for i in range(count)]
         signed = [v - (1 << 32) if v & 0x8000_0000 else v for v in values]
         if any(v < -128 or v > 127 for v in signed):
             raise HostStepError("int32 -> int8 pack would lose bits (|O| > 127)")
@@ -791,27 +927,53 @@ def compare(reference: np.ndarray, candidate: np.ndarray) -> dict:
     }
 
 
-def logits_from_mem(mem: ref_exec.Memory, lay: DecodeLayout, quant: QuantSpec) -> np.ndarray:
-    scales = quant.s3 * quant.w_vocab
-    return np.array([mem.read_i32(lay.acc_logits.addr + 4 * i) * scales[i] for i in range(VOCAB)])
+def logits_from_mem(mem: ref_exec.Memory, lay: DecodeLayout, quant: QuantSpec,
+                    batch: int = 1) -> np.ndarray:
+    """Row-major C: row r's logits live at acc_logits + r*4*VOCAB (m-row GEMM)."""
+    scales = np.asarray(quant.s3 * quant.w_vocab, dtype=np.float64)
+    if batch > 1:
+        tiled = np.tile(scales, batch)
+        return np.array([mem.read_i32(lay.acc_logits.addr + 4 * i) * tiled[i]
+                         for i in range(batch * VOCAB)]).reshape(batch, VOCAB)
+    return np.array([mem.read_i32(lay.acc_logits.addr + 4 * i) * scales[i]
+                     for i in range(VOCAB)])
 
 
-def attention_from_mem(mem: ref_exec.Memory, lay: DecodeLayout, quant: QuantSpec) -> np.ndarray:
-    """O of all heads, dequantised to V's float units (int32 x s_attn)."""
-    return np.array([mem.read_i32(lay.o32.addr + 4 * i) * quant.s_attn for i in range(H)])
+def attention_from_mem(mem: ref_exec.Memory, lay: DecodeLayout, quant: QuantSpec,
+                       batch: int = 1) -> np.ndarray:
+    """O of all heads, dequantised to V's float units (int32 x s_attn).
+
+    With batch > 1 the O buffer is row-major (batch, H).
+    """
+    if batch > 1:
+        return np.array([mem.read_i32(lay.o32.addr + 4 * i) * quant.s_attn
+                         for i in range(batch * H)]).reshape(batch, H)
+    return np.array([mem.read_i32(lay.o32.addr + 4 * i) * quant.s_attn
+                     for i in range(H)])
 
 
-def clip_fraction(model: ModelWeights, quant: QuantSpec, tokens: Sequence[int]) -> dict:
-    """Share of attention operands that saturate the ISA-fixed int8 grid."""
-    g = float_forward(model, tokens)
+def clip_fraction(model: ModelWeights, quant: QuantSpec, tokens) -> dict:
+    """Share of attention operands that saturate the ISA-fixed int8 grid.
+
+    `tokens` is one token list (batch = 1) or B token lists (batch decode);
+    every row and prompt position contributes to the pool of operands.
+    """
+    rows = (tokens if tokens and isinstance(tokens[0], (list, tuple))
+            else [tokens])
+    qs, ks, vs, kvs = [], [], [], []
+    for row in rows:
+        g = float_forward(model, row)
+        qs.append(g["qkv"][:H])
+        ks.append(g["qkv"][H:2 * H])
+        vs.append(g["qkv"][2 * H:])
+        kvs.append(np.concatenate([g["k_all"].ravel(), g["v_all"].ravel()]))
+    qkv = np.concatenate(qs + ks + vs)
     limit = INT8_MAX * quant.s_attn
-    qkv = g["qkv"]
     return {
-        "q": float(np.mean(np.abs(qkv[:H]) > limit)),
-        "k": float(np.mean(np.abs(qkv[H:2 * H]) > limit)),
-        "v": float(np.mean(np.abs(qkv[2 * H:]) > limit)),
-        "kv_cache": float(np.mean(np.abs(g["k_all"]) > limit)
-                          + np.mean(np.abs(g["v_all"]) > limit)) / 2.0,
+        "q": float(np.mean(np.abs(np.concatenate(qs)) > limit)),
+        "k": float(np.mean(np.abs(np.concatenate(ks)) > limit)),
+        "v": float(np.mean(np.abs(np.concatenate(vs)) > limit)),
+        "kv_cache": float(np.mean(np.abs(np.concatenate(kvs)) > limit)),
         "limit": limit,
     }
 
@@ -824,14 +986,37 @@ def default_tokens(seed: int, count: int = SEQ) -> list[int]:
     return [int(v) for v in rng.integers(0, VOCAB, size=count)]
 
 
+def build_image(lay: DecodeLayout, quant: QuantSpec, model: ModelWeights, tokens
+                ) -> ref_exec.Memory:
+    """Pre-state memory image (batch-aware); the load half of :func:`run_decode`."""
+    if lay.batch > 1:
+        rows = [list(row) for row in tokens]
+        position = len(rows[0]) - 1
+        # each row owns SEQ slots (stride SEQ*H); slot `position` stays zero
+        # here and is filled by the kv_append host step during the run
+        kvk = np.zeros((len(rows), SEQ, H), dtype=np.int8)
+        kvv = np.zeros((len(rows), SEQ, H), dtype=np.int8)
+        for r, row in enumerate(rows):
+            kq, vq = quantized_prefill(model, quant, row[:-1])
+            kvk[r, :len(kq)] = kq
+            kvv[r, :len(vq)] = vq
+        x_i8 = np.stack([quantize(model.embed[row[-1]], quant.s_x) for row in rows])
+    else:
+        position = len(tokens) - 1
+        kvk, kvv = quantized_prefill(model, quant, tokens[:-1])
+        x_i8 = quantize(model.embed[tokens[-1]], quant.s_x)
+    return load_image(model, quant, lay, kvk, kvv, x_i8, position)
+
+
 def run_decode(program: compiler.Program, lay: DecodeLayout, quant: QuantSpec,
-               model: ModelWeights, tokens: Sequence[int],
-               attn_mode: str = "isa") -> tuple[ref_exec.Memory, PlanRun]:
-    """Load the image, execute the plan, return (memory, run)."""
-    position = len(tokens) - 1
-    kvk, kvv = quantized_prefill(model, quant, tokens[:-1])
-    x_i8 = quantize(model.embed[tokens[-1]], quant.s_x)
-    mem = load_image(model, quant, lay, kvk, kvv, x_i8, position)
+               model: ModelWeights, tokens, attn_mode: str = "isa"
+               ) -> tuple[ref_exec.Memory, PlanRun]:
+    """Load the image, execute the plan, return (memory, run).
+
+    With ``lay.batch > 1`` `tokens` is a list of B token lists (one independent
+    row each) and the image carries B stacked KV caches and input hiddens.
+    """
+    mem = build_image(lay, quant, model, tokens)
     override = None if attn_mode == "isa" else make_float_attention(quant.s_attn, attn_mode)
     run = run_plan(program, mem, attn_override=override)
     return mem, run
@@ -839,13 +1024,17 @@ def run_decode(program: compiler.Program, lay: DecodeLayout, quant: QuantSpec,
 
 @dataclass
 class BuiltStep:
-    """Everything needed to run or re-run the compiled decode step."""
+    """Everything needed to run or re-run the compiled decode step.
+
+    ``tokens`` is a flat token list for batch = 1 and a list of B token lists
+    for batch decode.
+    """
 
     model: ModelWeights
     quant: QuantSpec
     program: compiler.Program
     layout: DecodeLayout
-    tokens: list[int]
+    tokens: list
     golden: dict
 
     def run(self, attn_mode: str = "isa") -> tuple[ref_exec.Memory, PlanRun]:
@@ -854,21 +1043,35 @@ class BuiltStep:
 
 
 def prepare(seed: int = 20240101, policy: str = "balanced",
-            tokens: Sequence[int] | None = None) -> BuiltStep:
-    tokens = list(tokens) if tokens is not None else default_tokens(seed)
+            tokens=None, batch: int = 1) -> BuiltStep:
+    """Compile a decode step; batch > 1 compiles B independent token rows."""
+    if batch > 1:
+        rows = ([list(row) for row in tokens] if tokens is not None
+                else [default_tokens(seed + r, SEQ) for r in range(batch)])
+        if len(rows) != batch:
+            raise ValueError(f"batch={batch} needs {batch} token rows")
+        flat = rows[0]
+    else:
+        flat = list(tokens) if tokens is not None else default_tokens(seed)
+        rows = [flat]
     model = build_model(seed)
-    quant = calibrate(model, tokens, policy)
-    program, lay = build_program(model, quant, tokens, len(tokens) - 1)
-    golden = float_forward(model, tokens)
-    quant.clipped = clip_fraction(model, quant, tokens)
+    quant = (calibrate_batch(model, rows, policy) if batch > 1
+             else calibrate(model, flat, policy))
+    program, lay = build_program(model, quant, flat if batch == 1 else rows,
+                                 len(flat) - 1, batch=batch)
+    outs = [float_forward(model, row) for row in rows]
+    golden = outs[0] if batch == 1 else {
+        key: np.stack([out[key] for out in outs]) for key in outs[0]}
+    quant.clipped = (clip_fraction(model, quant, rows) if batch > 1
+                     else clip_fraction(model, quant, flat))
     return BuiltStep(model=model, quant=quant, program=program, layout=lay,
-                     tokens=tokens, golden=golden)
+                     tokens=flat if batch == 1 else rows, golden=golden)
 
 
 def evaluate(seed: int = 20240101, policy: str = "balanced",
-             tokens: Sequence[int] | None = None) -> dict:
+             tokens=None, batch: int = 1) -> dict:
     """Compile and execute a decode step, then measure it against the float golden."""
-    built = prepare(seed, policy, tokens)
+    built = prepare(seed, policy, tokens, batch)
     model, quant, program, lay, golden = (built.model, built.quant, built.program,
                                           built.layout, built.golden)
 
@@ -879,14 +1082,65 @@ def evaluate(seed: int = 20240101, policy: str = "balanced",
             bad = [r for r in run.results if r.halted or r.blocked][0]
             raise RuntimeError(f"decode step faulted: {isa.err_name(bad.error_code)}")
         runs[mode] = {
-            "logits": logits_from_mem(mem, lay, quant),
-            "attn": attention_from_mem(mem, lay, quant),
+            "logits": logits_from_mem(mem, lay, quant, batch),
+            "attn": attention_from_mem(mem, lay, quant, batch),
             "writes": len(run.writes),
             "segments": len(run.results),
             "cycles": sum(r.cycles for r in run.results),
         }
 
     golden_attn = golden["attn"]
+    if batch > 1:
+        # flattened pooled errors + per-row argmax
+        ref_logits = np.asarray(golden["logits"]).ravel()
+        hw_logits = np.asarray(runs["isa"]["logits"]).ravel()
+        ref_attn = np.asarray(golden_attn).ravel()
+        hw_attn = np.asarray(runs["isa"]["attn"]).ravel()
+        errors = {
+            "logits_total_vs_golden": compare(ref_logits, hw_logits),
+            "logits_quantisation_vs_golden":
+                compare(ref_logits, np.asarray(runs["std"]["logits"]).ravel()),
+            "logits_isa_vs_float_attn_same_temp":
+                compare(np.asarray(runs["temp"]["logits"]).ravel(), hw_logits),
+            "logits_temperature_gap":
+                compare(np.asarray(runs["std"]["logits"]).ravel(),
+                        np.asarray(runs["temp"]["logits"]).ravel()),
+            "attn_total_vs_golden": compare(ref_attn, hw_attn),
+            "attn_lut_vs_float_same_temp":
+                compare(np.asarray(runs["temp"]["attn"]).ravel(), hw_attn),
+            "attn_temperature_gap": compare(ref_attn,
+                                            np.asarray(runs["temp"]["attn"]).ravel()),
+        }
+        outputs = {"per_row": [], "top1_match_all": True}
+        for r in range(batch):
+            gt = int(np.argmax(golden["logits"][r]))
+            ht = int(np.argmax(runs["isa"]["logits"][r]))
+            outputs["per_row"].append({
+                "row": r,
+                "golden_top1": gt,
+                "hw_top1": ht,
+                "golden_top5": [int(v) for v in np.argsort(-golden["logits"][r])[:5]],
+                "hw_top5": [int(v) for v in np.argsort(-runs["isa"]["logits"][r])[:5]],
+            })
+            outputs["top1_match_all"] &= gt == ht
+    else:
+        errors = {
+            "logits_total_vs_golden": compare(golden["logits"], runs["isa"]["logits"]),
+            "logits_quantisation_vs_golden": compare(golden["logits"], runs["std"]["logits"]),
+            "logits_isa_vs_float_attn_same_temp": compare(runs["temp"]["logits"], runs["isa"]["logits"]),
+            "logits_temperature_gap": compare(runs["std"]["logits"], runs["temp"]["logits"]),
+            "attn_total_vs_golden": compare(golden_attn, runs["isa"]["attn"]),
+            "attn_lut_vs_float_same_temp": compare(runs["temp"]["attn"], runs["isa"]["attn"]),
+            "attn_temperature_gap": compare(golden_attn, runs["temp"]["attn"]),
+        }
+        outputs = {
+            "golden_logits_head": [float(v) for v in golden["logits"][:8]],
+            "hw_logits_head": [float(v) for v in runs["isa"]["logits"][:8]],
+            "golden_top1": int(np.argmax(golden["logits"])),
+            "hw_top1": int(np.argmax(runs["isa"]["logits"])),
+            "golden_top5": [int(v) for v in np.argsort(-golden["logits"])[:5]],
+            "hw_top5": [int(v) for v in np.argsort(-runs["isa"]["logits"])[:5]],
+        }
     report = {
         "config": dict(program.config),
         "stats": program.stats(),
@@ -900,26 +1154,12 @@ def evaluate(seed: int = 20240101, policy: str = "balanced",
             "policy": policy,
         },
         "clipping": quant.clipped,
-        "errors": {
-            "logits_total_vs_golden": compare(golden["logits"], runs["isa"]["logits"]),
-            "logits_quantisation_vs_golden": compare(golden["logits"], runs["std"]["logits"]),
-            "logits_isa_vs_float_attn_same_temp": compare(runs["temp"]["logits"], runs["isa"]["logits"]),
-            "logits_temperature_gap": compare(runs["std"]["logits"], runs["temp"]["logits"]),
-            "attn_total_vs_golden": compare(golden_attn, runs["isa"]["attn"]),
-            "attn_lut_vs_float_same_temp": compare(runs["temp"]["attn"], runs["isa"]["attn"]),
-            "attn_temperature_gap": compare(golden_attn, runs["temp"]["attn"]),
-        },
-        "outputs": {
-            "golden_logits_head": [float(v) for v in golden["logits"][:8]],
-            "hw_logits_head": [float(v) for v in runs["isa"]["logits"][:8]],
-            "golden_top1": int(np.argmax(golden["logits"])),
-            "hw_top1": int(np.argmax(runs["isa"]["logits"])),
-            "golden_top5": [int(v) for v in np.argsort(-golden["logits"])[:5]],
-            "hw_top5": [int(v) for v in np.argsort(-runs["isa"]["logits"])[:5]],
-        },
+        "errors": errors,
+        "outputs": outputs,
         "runtime": {mode: {k: v for k, v in run.items() if k not in ("logits", "attn")}
                     for mode, run in runs.items()},
-        "tokens": [int(t) for t in built.tokens],
+        "tokens": ([int(t) for t in built.tokens] if batch == 1
+                   else [[int(t) for t in row] for row in built.tokens]),
     }
     return {"program": program, "layout": lay, "quant": quant, "model": model,
             "report": report, "golden": golden, "built": built}

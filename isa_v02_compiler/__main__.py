@@ -44,12 +44,16 @@ def cmd_check(_args: argparse.Namespace) -> int:
 
 def _print_report(report: dict) -> None:
     stats = report["stats"]
+    batch = int(report["config"].get("batch", 1))
     print(f"  packets           {stats['packets']} "
           f"(gemm {stats['gemm_packets']}, attn {stats['attn_packets']})")
     print(f"  segments          {stats['segments']} (max {stats['max_packets_per_segment']} packets)")
     print(f"  packet stream     {stats['packet_bytes']} B")
     print(f"  store used        {stats['store_used_bytes']} / {isa.MEM_BYTES} B")
-    print(f"  est. cycles       {stats['est_cycles']} per token")
+    per_token = stats["est_cycles"] / batch
+    label = f"per token (batch {batch})" if batch > 1 else "per token"
+    print(f"  est. cycles       {stats['est_cycles']} total, "
+          f"{per_token:.0f} {label}")
     temp = report["temperature"]
     print(f"  temperature       mismatch factor {temp['mismatch_factor']:.6f} "
           f"(1.0 = matches 1/sqrt(D) softmax)")
@@ -61,14 +65,22 @@ def _print_report(report: dict) -> None:
         print(f"    {key:36s} max={value['max_abs']:.4f} rel_rms={value['relative_rms']:.4f} "
               f"cos={value['cosine']:.5f} top1={value['top1_match']}")
     out = report["outputs"]
-    print(f"  argmax            golden={out['golden_top1']} hw={out['hw_top1']} "
-          f"golden_top5={out['golden_top5']} hw_top5={out['hw_top5']}")
+    if batch > 1:
+        for row in out["per_row"]:
+            print(f"  row {row['row']} argmax     golden={row['golden_top1']} "
+                  f"hw={row['hw_top1']} golden_top5={row['golden_top5']} "
+                  f"hw_top5={row['hw_top5']}")
+        print(f"  top1 all rows     {out['top1_match_all']}")
+    else:
+        print(f"  argmax            golden={out['golden_top1']} hw={out['hw_top1']} "
+              f"golden_top5={out['golden_top5']} hw_top5={out['hw_top5']}")
 
 
 def _build(args: argparse.Namespace) -> tuple[dict, Path]:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    result = tiny_decoder.evaluate(seed=args.seed, policy=args.policy)
+    result = tiny_decoder.evaluate(seed=args.seed, policy=args.policy,
+                                   batch=args.batch)
     program = result["program"]
     written = compiler.write_artifacts(program, out)
     (out / "report.json").write_text(json.dumps(result["report"], indent=1) + "\n")
@@ -87,14 +99,11 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 def cmd_vectors(args: argparse.Namespace) -> int:
     isa.self_check()
-    built = tiny_decoder.prepare(seed=args.seed, policy=args.policy)
+    built = tiny_decoder.prepare(seed=args.seed, policy=args.policy,
+                                 batch=args.batch)
     indices = vectors.select_cases(built.program, include_all=args.all)
-    position = len(built.tokens) - 1
-    mem = tiny_decoder.load_image(
-        built.model, built.quant, built.layout,
-        *tiny_decoder.quantized_prefill(built.model, built.quant, built.tokens[:-1]),
-        tiny_decoder.quantize(built.model.embed[built.tokens[-1]], built.quant.s_x),
-        position=position)
+    mem = tiny_decoder.build_image(built.layout, built.quant, built.model,
+                                   built.tokens)
     run = tiny_decoder.run_plan(built.program, mem, snapshot_segments=indices)
     if run.faulted:
         print("program faulted; cannot emit vectors", file=sys.stderr)
@@ -177,6 +186,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--policy", default="balanced",
                         choices=("balanced", "kv-calibrated"),
                         help="attention operand scale policy")
+    parser.add_argument("--batch", type=int, default=1,
+                        help="build/vectors: stack B independent decode rows "
+                             "(m-row GEMMs, batch=8 fits the 64 KiB store)")
     parser.add_argument("--all", action="store_true",
                         help="vectors: emit every segment, not the curated subset")
     args = parser.parse_args(argv)

@@ -68,6 +68,7 @@ class Buffer:
     size: int
     align: int
     kind: str = "int8"
+    alias_of: str | None = None
 
     @property
     def end(self) -> int:
@@ -87,19 +88,42 @@ class MemoryMap:
         self._cursor = 0
         self._buffers: dict[str, Buffer] = {}
 
-    def alloc(self, name: str, size: int, align: int = 16, kind: str = "int8") -> Buffer:
+    def alloc(self, name: str, size: int, align: int = 16, kind: str = "int8",
+              alias_of: str | None = None) -> Buffer:
+        """Place a buffer in the store.
+
+        ``alias_of`` reuses another buffer's block instead of bumping the
+        cursor: legal when the two lifetimes are disjoint (e.g. a scratch
+        accumulator released before the LM head runs).  The alias must fit and
+        keep the requested alignment; ``check`` tolerates exactly the
+        alias/owner pair and still flags every other overlap.
+        """
         if name in self._buffers:
             raise IsaError(f"buffer {name!r} already allocated")
         if size <= 0:
             raise IsaError(f"buffer {name!r} needs a positive size")
-        addr = (self._cursor + align - 1) // align * align
+        if alias_of is not None:
+            target = self._buffers.get(alias_of)
+            if target is None:
+                raise IsaError(f"buffer {name!r} aliases unknown buffer {alias_of!r}")
+            if size > target.size:
+                raise IsaError(f"buffer {name!r} ({size} B) does not fit in "
+                               f"{alias_of!r} ({target.size} B)")
+            if target.addr % align:
+                raise IsaError(f"buffer {name!r} at 0x{target.addr:04x} breaks its "
+                               f"{align} B alignment")
+            addr = target.addr
+        else:
+            addr = (self._cursor + align - 1) // align * align
         if addr + size > self.size:
             raise IsaError(
                 f"buffer {name!r} ({size} B at 0x{addr:04x}) overflows the "
                 f"{self.size} B store ({self.size - addr} B left)")
-        buf = Buffer(name=name, addr=addr, size=size, align=align, kind=kind)
+        buf = Buffer(name=name, addr=addr, size=size, align=align, kind=kind,
+                     alias_of=alias_of)
         self._buffers[name] = buf
-        self._cursor = addr + size
+        if alias_of is None:
+            self._cursor = addr + size
         return buf
 
     def __getitem__(self, name: str) -> Buffer:
@@ -124,22 +148,32 @@ class MemoryMap:
             "bytes": self.size,
             "used": self.used,
             "buffers": [
-                {"name": b.name, "addr": f"0x{b.addr:04x}", "size": b.size, "kind": b.kind}
+                {"name": b.name, "addr": f"0x{b.addr:04x}", "size": b.size, "kind": b.kind,
+                 **({"alias_of": b.alias_of} if b.alias_of else {})}
                 for b in self.buffers
             ],
         }
 
     def check(self) -> list[str]:
+        def root(b: Buffer) -> str:
+            seen = {b.name}
+            while b.alias_of and b.alias_of not in seen:
+                seen.add(b.alias_of)
+                b = self._buffers[b.alias_of]
+            return b.name
+
         problems = []
-        prev_end = 0
+        prev: Buffer | None = None
         for b in self.buffers:
-            if b.addr < prev_end:
-                problems.append(f"{b.name} overlaps the previous buffer")
+            if prev is not None and b.addr < prev.end:
+                # aliases may share (transitively) one underlying block
+                if root(b) != root(prev):
+                    problems.append(f"{b.name} overlaps the previous buffer ({prev.name})")
             if b.addr % b.align:
                 problems.append(f"{b.name} at 0x{b.addr:04x} breaks its {b.align} B alignment")
             if b.end > self.size:
                 problems.append(f"{b.name} ends at 0x{b.end:04x} past the store")
-            prev_end = b.end
+            prev = b
         return problems
 
 
@@ -148,7 +182,11 @@ class MemoryMap:
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class MatMul:
-    """C[1][N] = A[1][K] @ B[K][N], int8 in / int32 accumulate.
+    """C[m][N] = A[m][K] @ B[K][N], int8 in / int32 accumulate, m in 1..8.
+
+    ``m`` stacks that many independent rows (a batch of decode tokens) into one
+    GEMM tile: A rows are ``stride_a = k`` bytes apart, C rows ``stride_c = 4n``
+    bytes apart, so one packet computes all rows at once.
 
     ``b`` holds the weight matrix already transposed to the ISA's ``[k][j]``
     layout with a row stride of ``n`` bytes.  ``preseed=True`` means C already
@@ -161,6 +199,7 @@ class MatMul:
     c: Buffer
     n: int
     k: int
+    m: int = 1
     preseed: bool = False
     tag: str = ""
 
@@ -244,12 +283,14 @@ class Macro:
 def lower_matmul(op: MatMul) -> list[Macro]:
     if op.n <= 0 or op.k <= 0:
         raise IsaError(f"{op.name}: n={op.n} k={op.k} must be positive")
+    if not 1 <= op.m <= 8:
+        raise IsaError(f"{op.name}: m={op.m} outside the macro's 1..8 rows")
     if op.b.size != op.k * op.n:
         raise IsaError(f"{op.name}: B is {op.b.size} B, expected k*n = {op.k * op.n}")
-    if op.c.size != 4 * op.n:
-        raise IsaError(f"{op.name}: C is {op.c.size} B, expected 4*n = {4 * op.n}")
-    if op.a.size < op.k:
-        raise IsaError(f"{op.name}: A is {op.a.size} B, shorter than k={op.k}")
+    if op.c.size != 4 * op.n * op.m:
+        raise IsaError(f"{op.name}: C is {op.c.size} B, expected 4*n*m = {4 * op.n * op.m}")
+    if op.a.size < op.k * op.m:
+        raise IsaError(f"{op.name}: A is {op.a.size} B, shorter than k*m = {op.k * op.m}")
     if op.c.addr % WORD_ALIGN:
         raise IsaError(f"{op.name}: C at 0x{op.c.addr:04x} is not word aligned")
 
@@ -262,8 +303,8 @@ def lower_matmul(op: MatMul) -> list[Macro]:
                 base_a=op.a.addr + k0,
                 base_b=op.b.addr + k0 * op.n + n0,
                 base_c=op.c.addr + 4 * n0,
-                m=1, n=n_t, k=k_t,
-                stride_a=op.k,          # unused with m = 1, kept meaningful
+                m=op.m, n=n_t, k=k_t,
+                stride_a=op.k,          # A rows are k bytes apart
                 stride_b=op.n,          # B rows are n bytes apart
                 stride_c=4 * op.n,      # C rows are n int32 apart
             )
