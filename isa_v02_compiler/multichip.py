@@ -303,26 +303,45 @@ def _cut_allowed(program: compiler.Program, step: dict) -> bool:
     return first.desc is None or first.chain_pos == 0
 
 
-def _balanced_groups(program: compiler.Program, steps: list[dict], n_chips: int,
-                     step_cycles) -> list[list[int]]:
-    """Minimax split of the step list into ``n_chips`` contiguous groups.
+def _balanced_groups(n: int, n_chips: int, cycles: list[int],
+                     cutset: set[int]) -> list[list[int]]:
+    """Minimax split of ``n`` steps into ``n_chips`` contiguous groups.
 
     Greedy "cut once the current chip reaches T1/N" starves the last chips
     whenever the safe boundaries are unevenly spaced (measured at N=8:
-    max stage 7392 cycles against a 6758 optimum).  The minimax split over
-    the allowed cut boundaries is a tiny DP -- exactly optimal for the
-    stage sums, which dominate the pipeline period.
+    max stage 7392 cycles against a 6758 optimum).  Cuts may only land on
+    positions in ``cutset``; the split minimizes the largest group sum,
+    which dominates the pipeline period.
+
+    Two exact algorithms, same optimum (cross-checked in the tests):
+    * ``n <= DP_STEP_LIMIT``: an O(n^2 * k) DP -- exact, microsecond-scale
+      for the ~91-step decode program.
+    * larger inputs: binary search on the answer + maximal-extension
+      greedy, O(n log n) -- the same minimax optimum, because with
+      ``len(cutset) >= n_chips - 1`` a <=k-group optimum can always be
+      refined to exactly k groups by splitting at unused allowed
+      positions (sums only shrink).
     """
-    n = len(steps)
     if n_chips > n:
         raise isa.IsaError(f"cannot split {n} steps across {n_chips} chips")
-    cutset = {i for i in range(1, n) if _cut_allowed(program, steps[i])}
     if n_chips > 1 and len(cutset) < n_chips - 1:
         raise isa.IsaError(f"cannot split into {n_chips} chips: "
                            f"only {len(cutset)} cut boundaries available")
+    if n_chips == 1:
+        return [list(range(n))]
+    if n <= DP_STEP_LIMIT:
+        return _dp_groups(n, n_chips, cycles, cutset)
+    return _bisect_groups(n, n_chips, cycles, cutset)
+
+
+DP_STEP_LIMIT = 512
+
+
+def _dp_groups(n: int, n_chips: int, cycles: list[int],
+               cutset: set[int]) -> list[list[int]]:
     pre = [0] * (n + 1)
     for i in range(n):
-        pre[i + 1] = pre[i] + step_cycles(steps[i])
+        pre[i + 1] = pre[i] + cycles[i]
     inf = float("inf")
     best: list[list[float]] = [[inf] * (n_chips + 1) for _ in range(n + 1)]
     best[0][0] = 0.0
@@ -345,6 +364,62 @@ def _balanced_groups(program: compiler.Program, steps: list[dict], n_chips: int,
         p = arg[j][m]
         groups[m - 1] = list(range(p, j))
         j = p
+    return groups
+
+
+def _bisect_groups(n: int, n_chips: int, cycles: list[int],
+                   cutset: set[int]) -> list[list[int]]:
+    """O(n log n) minimax: binary search the cap, greedy feasibility.
+
+    A group may end after step q only if q == n-1 or the cut before q+1 is
+    allowed; extending every group as far as the cap allows minimizes the
+    group count (standard exchange argument), so feasibility is monotone
+    in the cap and binary search finds the exact minimax value.
+    """
+    import bisect as bi
+    pre = [0] * (n + 1)
+    for i in range(n):
+        pre[i + 1] = pre[i] + cycles[i]
+    ends = sorted({n - 1} | {j - 1 for j in cutset})
+
+    def greedy(cap: int) -> list[tuple[int, int]] | None:
+        parts: list[tuple[int, int]] = []
+        p = 0
+        while p < n:
+            q_cap = bi.bisect_right(pre, pre[p] + cap) - 2
+            k = bi.bisect_right(ends, q_cap) - 1
+            if k < 0 or ends[k] < p:
+                return None
+            q = ends[k]
+            parts.append((p, q))
+            p = q + 1
+        return parts
+
+    def feasible(cap: int) -> bool:
+        parts = greedy(cap)
+        return parts is not None and len(parts) <= n_chips
+
+    lo, hi = max(cycles), pre[n]
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if feasible(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    parts = greedy(lo)
+    assert parts is not None and len(parts) <= n_chips
+    # refine to exactly n_chips groups: every unused allowed position is
+    # strictly inside some part, and splitting never raises the max
+    while len(parts) < n_chips:
+        splittable = [(p, q) for (p, q) in parts if any(p < j <= q for j in cutset)]
+        p, q = max(splittable, key=lambda pq: pq[1] - pq[0])
+        j = min(j for j in cutset if p < j <= q)
+        parts.remove((p, q))
+        parts.extend([(p, j - 1), (j, q)])
+    parts.sort()
+    groups = []
+    for p, q in parts:
+        groups.append(list(range(p, q + 1)))
     return groups
 
 
@@ -397,7 +472,10 @@ def partition_program(program: compiler.Program, n_chips: int,
     def step_cycles(step: dict) -> int:
         return program.segments[step["segment"]].est_cycles if step["kind"] == "isa" else 0
 
-    groups = _balanced_groups(program, steps, n_chips, step_cycles)
+    groups = _balanced_groups(len(steps), n_chips,
+                              [step_cycles(s) for s in steps],
+                              {i for i in range(1, len(steps))
+                               if _cut_allowed(program, steps[i])})
 
     chips: list[ChipPlan] = []
     chip_reads: list[dict[str, tuple[int, int]]] = []
@@ -630,9 +708,18 @@ def run_multichip(plan: MultiChipPlan, initial: ref_exec.Memory) -> MultiChipRun
 # ---------------------------------------------------------------------------
 # Scalability model
 # ---------------------------------------------------------------------------
+WEIGHT_BUFFERS = ("w_qkv_t", "w_o_t", "w1_t", "w2_t", "wv_t")
+
+
+def weight_bytes(program: compiler.Program) -> int:
+    """Bytes of weights one group of slaves has to hold (per group, not total)."""
+    return sum(program.memmap[name].size for name in WEIGHT_BUFFERS)
+
+
 def scalability_table(program: compiler.Program,
                       chip_counts: tuple[int, ...] = (1, 2, 4, 8),
-                      link: LinkModel | None = None) -> dict:
+                      link: LinkModel | None = None,
+                      store_budget: int | None = None) -> dict:
     """Speedup / efficiency for every layout of N chips.
 
     ``groups == 1`` is one deep pipeline (latency-optimal); ``groups == G``
@@ -641,11 +728,17 @@ def scalability_table(program: compiler.Program,
     dispatches one token embedding per group and gathers one logits vector
     per group, so the master port bounds throughput at
     ``groups * t1 / master_round`` -- reported per row as ``bottleneck``.
+
+    Storage columns (R3): ``sys_weight_bytes`` is the total weight store
+    across groups (G copies), ``sys_store_bytes`` the total per-chip store
+    across the whole machine including per-group activations/KV.  With a
+    ``store_budget`` (bytes), rows also carry ``store_ok``.
     """
     link = link or LinkModel()
     t1 = sum(seg.est_cycles for seg in program.segments)
     x_bytes = program.memmap["x_i8"].size
     logits_bytes = program.memmap["acc_logits"].size
+    w_bytes = weight_bytes(program)
     cache: dict[int, MultiChipPlan] = {}
 
     def plan_for(chips: int) -> MultiChipPlan:
@@ -663,7 +756,8 @@ def scalability_table(program: compiler.Program,
                                      + link.transfer(logits_bytes))
             bound = max(period, master_round)
             speedup = groups * t1 / bound
-            rows.append({
+            sys_store = groups * sum(c.store_used for c in plan.chips)
+            row = {
                 "n_chips": n, "groups": groups, "per_pipeline": per,
                 "period": period, "latency": plan.latency(),
                 "master_round": master_round,
@@ -672,5 +766,44 @@ def scalability_table(program: compiler.Program,
                 "efficiency": round(speedup / n, 3),
                 "max_stage": max(c.stage_cycles for c in plan.chips),
                 "store_used_max": max(c.store_used for c in plan.chips),
-            })
-    return {"t1_cycles": t1, "rows": rows}
+                "sys_weight_bytes": groups * w_bytes,
+                "sys_store_bytes": sys_store,
+            }
+            if store_budget is not None:
+                row["store_ok"] = sys_store <= store_budget
+            rows.append(row)
+    return {"t1_cycles": t1, "weight_bytes": w_bytes, "rows": rows}
+
+
+def link_sensitivity(program: compiler.Program,
+                     chip_counts: tuple[int, ...] = (1, 2, 4, 8),
+                     overheads: tuple[int, ...] = (64, 256, 1024, 4096),
+                     bandwidths: tuple[int, ...] = (1, 4)) -> dict:
+    """R1: how much of the speedup claim survives slower/narrower links.
+
+    Sweeps the two LinkModel assumptions (per-link overhead cycles and
+    bytes-per-cycle) through scalability_table and reports which layouts
+    flip to master-bound.  Analytic flip point at G groups of single-chip
+    pipelines: ``G * (2*overhead + 64 + 512) > T1``.
+    """
+    rows = []
+    for ov in overheads:
+        for bpc in bandwidths:
+            table = scalability_table(program, chip_counts, LinkModel(ov, bpc))
+            for r in table["rows"]:
+                rows.append({"overhead_cycles": ov, "bytes_per_cycle": bpc, **r})
+    return {"t1_cycles": sum(s.est_cycles for s in program.segments),
+            "rows": rows}
+
+
+def master_bind_overhead(program: compiler.Program, groups: int = 8) -> int:
+    """Smallest per-link overhead that makes the master port the bottleneck.
+
+    Single-chip-per-group pipelines carry no inter-chip links, so their
+    period stays T1; the master binds once
+    ``groups * (2*ov + |x_i8| + |acc_logits|) > T1``.
+    """
+    x_bytes = program.memmap["x_i8"].size
+    logits_bytes = program.memmap["acc_logits"].size
+    t1 = sum(seg.est_cycles for seg in program.segments)
+    return (t1 // groups - x_bytes - logits_bytes + 1) // 2 + 1

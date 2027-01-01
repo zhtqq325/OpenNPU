@@ -189,7 +189,13 @@ def cmd_multichip(args: argparse.Namespace) -> int:
     problems = plan.validate()
     ok = run.ok and not diverged and not problems
 
+    flip = multichip.master_bind_overhead(built.program, groups=max(args.chips))
     report = {"t1_cycles": table["t1_cycles"], "rows": table["rows"],
+              "weight_bytes": table["weight_bytes"],
+              "master_bind_overhead": flip,
+              "sensitivity": multichip.link_sensitivity(
+                  built.program, tuple(args.chips),
+                  overheads=(64, 256, 1024, 4096))["rows"],
               "verify": {"n_chips": args.verify, "buffers": len(buffers),
                          "diverged": diverged, "problems": problems,
                          "fault": run.message, "ok": ok}}
@@ -203,7 +209,20 @@ def cmd_multichip(args: argparse.Namespace) -> int:
     for row in table["rows"]:
         print(f"  N={row['n_chips']} G={row['groups']} "
               f"period={row['period']:6d} latency={row['latency']:6d} "
-              f"speedup={row['speedup']:5.3f}x eff={row['efficiency']:.3f}")
+              f"speedup={row['speedup']:5.3f}x eff={row['efficiency']:.3f} "
+              f"store={row['sys_store_bytes']:7d}B "
+              f"({'master' if row['bottleneck'] == 'master' else 'pipe'})")
+    # R1/R3 evidence: how the claim holds under slower links, and what the
+    # G-group replication costs in total store
+    slow = multichip.scalability_table(
+        built.program, (max(args.chips),), multichip.LinkModel(256, 1))
+    slow_row = [r for r in slow["rows"] if r["groups"] == 1][0]
+    print(f"[multichip] R1 link sensitivity: 4x slower links -> N={slow_row['n_chips']} "
+          f"G=1 speedup {slow_row['speedup']:.3f}x; master binds above "
+          f"overhead={flip} cyc/link")
+    print(f"[multichip] R3 replication: weights={table['weight_bytes']}B/group, "
+          f"G=8 total store="
+          f"{[r for r in table['rows'] if r['groups'] == min(8, max(args.chips))][0]['sys_store_bytes']}B")
     print(f"[multichip] {out / 'multichip.json'}")
     return 0 if ok else 1
 
