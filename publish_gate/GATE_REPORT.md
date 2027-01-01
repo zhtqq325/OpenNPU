@@ -5,7 +5,7 @@
 | Field | Value |
 | :--- | :--- |
 | Target root | `/workspace` |
-| Generated | `2027-01-01 13:01:47 +0800` |
+| Generated | `2027-01-01 13:02:05 +0800` |
 | Gate version | `1.0.0` |
 | Strict mode | yes (community warnings are failures) |
 | Prototype requirement | required |
@@ -15,8 +15,8 @@
 
 | Status | Count | Meaning |
 | :--- | ---: | :--- |
-| PASS | 35 | Check executed and matched expectations. |
-| WARN | 2 | Not blocking, but review before publishing. |
+| PASS | 36 | Check executed and matched expectations. |
+| WARN | 1 | Not blocking, but review before publishing. |
 | FAIL | 0 | Blocking; exit code is 1. |
 | SKIP | 0 | Not executed; **not** a pass. |
 
@@ -100,7 +100,7 @@
   - Evidence: `verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts --Mdir /workspace/isa_v01_rtl/build/obj_dir rtl/isa_v01_pkg.sv rtl/isa_v01_attn.sv rtl/isa_v01_desc_table.sv rtl/isa_v01_frontend.sv rtl/isa_v01_gemm.sv rtl/isa_v01_mem.sv rtl/isa_v01_pkt_queue.sv rtl/isa_v01_scoreboard.sv rt`
   - Evidence: `- V e r i l a t i o n   R e p o r t: Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
   - Evidence: `- Verilator: Built from 0.423 MB sources in 11 modules, into 0.134 MB in 6 C++ files needing 0.000 MB`
-  - Evidence: `- Verilator: Walltime 0.042 s (elab=0.007, cvt=0.019, bld=0.000); cpu 0.041 s on 1 threads; alloced 11.922 MB`
+  - Evidence: `- Verilator: Walltime 0.042 s (elab=0.007, cvt=0.019, bld=0.000); cpu 0.041 s on 1 threads; alloced 11.926 MB`
 - **PASS** `isa_v01_rtl-test` — make test passed.
   - Evidence: `$ make test (cwd=isa_v01_rtl, exit=0, 0.5s)`
   - Evidence: `[ RUN  ] accum_4x4x4`
@@ -135,7 +135,7 @@
   - Evidence: `verilator --lint-only --top-module isa_v01_top -Wall -Wno-fatal -Irtl/luts -GMAC_PIPE=1 --Mdir /workspace/isa_v02_rtl/build/obj_dir rtl/isa_v01_pkg.sv rtl/isa_v01_attn.sv rtl/isa_v01_desc_table.sv rtl/isa_v01_frontend.sv rtl/isa_v01_gemm.sv rtl/isa_v01_mem.sv rtl/isa_v01_pkt_queue.sv rtl/isa_v01_sco`
   - Evidence: `- V e r i l a t i o n   R e p o r t: Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)`
   - Evidence: `- Verilator: Built from 0.442 MB sources in 11 modules, into 0.151 MB in 6 C++ files needing 0.000 MB`
-  - Evidence: `- Verilator: Walltime 0.045 s (elab=0.008, cvt=0.021, bld=0.000); cpu 0.045 s on 1 threads; alloced 12.215 MB`
+  - Evidence: `- Verilator: Walltime 0.047 s (elab=0.008, cvt=0.022, bld=0.000); cpu 0.046 s on 1 threads; alloced 12.211 MB`
 - **PASS** `isa_v02_rtl-test` — make test passed.
   - Evidence: `$ make test (cwd=isa_v02_rtl, exit=0, 0.6s)`
   - Evidence: `    region 0x3000: token 2 @cycle 369, token 3 @cycle 439, dep_stall=356`
@@ -174,7 +174,7 @@
   - Evidence: `test files: 5`
   - Evidence: `........................................................................................................ [ 88%]`
   - Evidence: `..............                                                   [100%]`
-  - Evidence: `118 passed, 192 subtests passed in 2.23s`
+  - Evidence: `118 passed, 192 subtests passed in 2.19s`
 
 ### Git hygiene
 
@@ -183,9 +183,8 @@
   - Evidence: `origin	https://github.com/zhtqq325/OpenNPU (fetch)`
   - Evidence: `origin	https://github.com/zhtqq325/OpenNPU (push)`
   - Fix: Verify the remote points at your fork, not the upstream project. The gate never pushes; detached HEAD should be resolved onto a branch.
-- **WARN** `worktree-status` — Working tree has 1 uncommitted or untracked path(s).
-  - Evidence: ` M publish_gate/GATE_REPORT.md`
-  - Fix: Commit intentional changes before publishing. Untracked files will not be in the published commit.
+- **PASS** `worktree-status` — Working tree is clean.
+  - Evidence: `git status --porcelain → (empty)`
 - **PASS** `diff-check` — git diff --check found no whitespace errors.
   - Evidence: `exit=0`
 - **PASS** `diff-check-staged` — git diff --cached --check found no whitespace errors.
