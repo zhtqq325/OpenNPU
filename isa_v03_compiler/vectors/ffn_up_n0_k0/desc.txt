@@ -1,0 +1,10 @@
+# ffn_up_n0_k0  segment 33: s033
+# packets=8 est_cycles=614
+pkt[0] ffn_up.n0.k0: GEMM a=0xa680 b=0x4000 c=0xab80 m=1 n=8 k=8 sa=64 sb=128 sc=512 accum=0 dep=0x0000 token=1
+pkt[1] ffn_up.n0.k8: GEMM a=0xa688 b=0x4400 c=0xab80 m=1 n=8 k=8 sa=64 sb=128 sc=512 accum=1 dep=0x0002 token=2
+pkt[2] ffn_up.n0.k16: GEMM a=0xa690 b=0x4800 c=0xab80 m=1 n=8 k=8 sa=64 sb=128 sc=512 accum=1 dep=0x0004 token=3
+pkt[3] ffn_up.n0.k24: GEMM a=0xa698 b=0x4c00 c=0xab80 m=1 n=8 k=8 sa=64 sb=128 sc=512 accum=1 dep=0x0008 token=4
+pkt[4] ffn_up.n0.k32: GEMM a=0xa6a0 b=0x5000 c=0xab80 m=1 n=8 k=8 sa=64 sb=128 sc=512 accum=1 dep=0x0010 token=5
+pkt[5] ffn_up.n0.k40: GEMM a=0xa6a8 b=0x5400 c=0xab80 m=1 n=8 k=8 sa=64 sb=128 sc=512 accum=1 dep=0x0020 token=6
+pkt[6] ffn_up.n0.k48: GEMM a=0xa6b0 b=0x5800 c=0xab80 m=1 n=8 k=8 sa=64 sb=128 sc=512 accum=1 dep=0x0040 token=7
+pkt[7] ffn_up.n0.k56: GEMM a=0xa6b8 b=0x5c00 c=0xab80 m=1 n=8 k=8 sa=64 sb=128 sc=512 accum=1 dep=0x0080 token=8

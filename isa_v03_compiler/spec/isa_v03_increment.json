@@ -1,0 +1,112 @@
+{
+  "spec": "OpenNPU custom ISA v0.3 increment",
+  "isa_level": "0x0003",
+  "status": {
+    "rtl": "NOT IMPLEMENTED -- isa_v01_rtl has no vector/normalisation datapath and raises E_OPCODE on opcode 3",
+    "reference_executor": "implemented (ref_exec.vpu_exec)",
+    "compiler": "implemented (compiler.Vpu -> OP3, tiny_decoder.build_program_v3)",
+    "vectors": "none emitted for RTL; v0.3 pages are rejected by v0.1/v0.2 devices (E_UNSUPPORTED_CAP)"
+  },
+  "goal": "host-step closure: LayerNorm/RMSNorm, RoPE, residual add, requantisation, KV append, embedding gather and argmax become ISA packets, so one decoder layer runs with zero host steps",
+  "caps2": {
+    "bit_11": "VPU_MICRO",
+    "bit_12": "ROPE",
+    "bit_13": "HOST_STEP_FREE",
+    "reserved": "bits 14..31",
+    "v03_image_requires": ["GQA_KV_MAP", "KV_INT8", "KV_V_DEQUANT", "VPU_MICRO", "HOST_STEP_FREE"]
+  },
+  "opcode": {
+    "code": 3,
+    "name": "VPU",
+    "descriptor": {
+      "kind": 0,
+      "note": "reuses the 128-bit GEMM field positions as a generic vector descriptor",
+      "fields": {
+        "base_a": "src address",
+        "base_b": "aux address (gamma+beta, scale table, cos/sin row, addend, index word)",
+        "base_c": "dst address",
+        "m": "rows (1 for a flat vector; GATHER / ARGMAX use rows = count)",
+        "n": "element count (1..255)",
+        "k": "element size of src/dst: 1 = int8, 4 = int32",
+        "stride_a": "row stride of src (GATHER: embedding row stride)",
+        "stride_b": "row stride of aux",
+        "stride_c": "row stride of dst"
+      },
+      "extents": "src/aux/dst each cover (m-1)*stride + n*k bytes; a fault is E_DESC_OOB"
+    },
+    "payload": {
+      "w0": "extended flags word (reserved, must be 0)",
+      "w1": "f32 scale of src",
+      "w2": "f32 scale of aux (gamma)",
+      "w3": "f32 scale of dst",
+      "w4": "f32 eps (LNORM)",
+      "w5": "u32 misc: micro-op flags and small addresses",
+      "w6": "f32 scale of beta",
+      "w7..w13": "reserved, must be 0"
+    },
+    "imm0": "micro-op selector",
+    "flags": "bit 0 (ACCUM) unused by OP3",
+    "dep_mask / comp_token": "same one-shot completion-token scoreboard as GEMM/ATTN"
+  },
+  "micro_ops": {
+    "1": {
+      "name": "LNORM",
+      "semantics": "sum and sum-of-squares are exact int64; mean = s_src*sum/n; var = s_src^2*ssq/n - mean^2; rstd = 1/sqrt(var+eps) in float64; y = ((x*s_src - mean)*rstd*(gamma*s_aux)) + beta*s_beta; dst = clip(round_half_away(y/s_dst), -128, 127)",
+      "misc_bit_0": "RMS -- skip the mean term (RMSNorm)",
+      "misc_bit_1": "NO_BETA -- beta lane disabled",
+      "aux_layout": "gamma (n int8) then beta (n int8)",
+      "rounding": "half away from zero, then clip"
+    },
+    "2": {
+      "name": "ROPE",
+      "semantics": "for pair i < n/2 with j = i % pairs: (a,b) = (src[2i], src[2i+1]); out[2i] = round_half_away((a*c - b*s)/32768); out[2i+1] = round_half_away((a*s + b*c)/32768); clip to int8",
+      "aux_layout": "one row per position: pairs * (int16 cos, int16 sin) little-endian, Q15",
+      "misc": "bits 31:16 = pairs per row, bits 15:0 reserved",
+      "note": "in place when dst == src"
+    },
+    "3": {
+      "name": "REQUANT",
+      "semantics": "v = src_i32[i]*scale_table[i]; if misc.bit16 (RELU) v = max(v,0); if misc[15:0] != 0 v += addend_i8[i]*s_aux (fused residual); dst = clip(round_half_away(v / dst_scale), -128, 127)",
+      "aux_layout": "n f32 per-channel scale entries",
+      "misc_bit_16": "RELU",
+      "misc_bit_17": "PER_CHANNEL_DST -- dst scale table follows the src table at aux + 4*n",
+      "misc_bits_15_0": "addend int8 vector address (0 = none)"
+    },
+    "4": {
+      "name": "ADD",
+      "semantics": "dst = clip(round_half_away((a*s_src + b*s_aux)/s_dst), -128, 127)"
+    },
+    "5": {
+      "name": "ARGMAX",
+      "semantics": "index of the maximum of src_i32[i]*scale_table[i]; ties resolve to the lowest index; the u32 result is written to dst",
+      "note": "no top-k, no temperature, no sampling"
+    },
+    "6": {
+      "name": "COPY",
+      "semantics": "dst[0:n] = src[0:n] (int8 block copy, used for the KV append)"
+    },
+    "7": {
+      "name": "GATHER",
+      "semantics": "idx = u32 at misc[31:16]; dst[0:n] = src[idx*stride_a .. +n] (embedding row lookup)"
+    }
+  },
+  "error_codes": {
+    "10": "E_UNSUPPORTED_CAP -- page-level capability/level gate (v0.2)",
+    "11": "E_KV_META -- KV view fault (v0.2)",
+    "12": "E_VPU -- OP3 micro-op fault (bad operand, bad flag, unmodelled micro-op)"
+  },
+  "compatibility": [
+    "v0.1 image: required_caps = 0, isa_level 1 -> admitted everywhere, bit-identical replay",
+    "v0.2 image: isa_level 2, caps GQA_KV_MAP|KV_INT8|KV_V_DEQUANT -> admitted on a v0.3 device",
+    "v0.3 image: isa_level 3, caps + VPU_MICRO|HOST_STEP_FREE -> a v0.2/v0.1 device rejects the whole page (E_UNSUPPORTED_CAP), nothing runs",
+    "opcode 3 on a v0.1/v0.2 core: E_OPCODE",
+    "opcodes 4..33 and 37..63 stay reserved"
+  ],
+  "gaps": [
+    "no RTL implementation of OP3 (spec + reference only)",
+    "f32 packet parameters and f32 scale tables: an RTL implementation needs f32 propagation or a frozen fixed-point recipe",
+    "rsqrt in LNORM is the only non-integer step; a future RTL needs a Q16 table or Newton iteration and may differ by 1 int8 LSB",
+    "no scalar/loop instructions: each decode step is its own page with the position baked into the payload",
+    "no top-k / sampling; argmax only"
+  ]
+}

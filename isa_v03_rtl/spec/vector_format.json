@@ -1,0 +1,80 @@
+{
+  "format": "opennpu-isa-v0.1-slice test vectors",
+  "version": "0.2",
+  "generator": "scripts/gen_vectors.py",
+  "consumer": "tb/tb_isa_v01.cpp",
+  "layout": {
+    "root": "vectors/",
+    "one_directory_per_case": true,
+    "required_files": ["mem.hex", "desc.hex", "pkt.hex", "expect.hex", "meta.txt"],
+    "optional_files": ["desc.txt"],
+    "addressing": "all byte addresses are 16-bit offsets into a 65536 B unified store"
+  },
+  "files": {
+    "mem.hex": {
+      "lines": 16384,
+      "format": "one 8-hex-digit 32-bit little-endian word per line, address 0 first",
+      "note": "the whole store is written through the host port before the run starts"
+    },
+    "desc.hex": {
+      "lines": 16,
+      "format": "one 32-hex-digit 128-bit descriptor per line, MSB hex digit first",
+      "note": "line i is table entry i"
+    },
+    "pkt.hex": {
+      "lines": 8,
+      "format": "one 128-hex-digit 512-bit (64 B) packet per line, MSB hex digit first",
+      "note": "only the first pkt_count lines are pushed into the packet queue"
+    },
+    "expect.hex": {
+      "lines": "sum of the word counts of every region= line",
+      "format": "one 8-hex-digit 32-bit word per line",
+      "note": "concatenated in region= declaration order; compared word by word against the memory after the run"
+    },
+    "desc.txt": {
+      "format": "free-form human readable dump of the descriptors and packets",
+      "note": "debug aid only, never parsed"
+    }
+  },
+  "meta": {
+    "format": "key=value, one per line, '#' comments are not supported",
+    "keys": {
+      "name": {"type": "string", "repeatable": false, "required": true, "description": "case name"},
+      "pkt_count": {"type": "int", "repeatable": false, "required": true, "description": "number of packets to push from pkt.hex"},
+      "expect_error": {"type": "int", "repeatable": false, "default": 0, "description": "expected value of the error output at the end of the run"},
+      "expect_error_code": {"type": "int", "repeatable": false, "default": 0, "description": "expected error_code when expect_error is 1"},
+      "expect_done_mask": {"type": "hex16", "repeatable": false, "required": true, "description": "expected completion token bitmap"},
+      "expect_idle": {"type": "int", "repeatable": false, "default": 1, "description": "1: the core must reach idle; 0: it must not (blocked dependency)"},
+      "max_run": {"type": "int", "repeatable": false, "default": 200000, "description": "cycle budget for the run loop"},
+      "expect_final_fe_state": {"type": "int", "repeatable": false, "description": "expected front-end state at the end of the run (see isa_v01.json states.frontend)"},
+      "min_dep_stall": {"type": "int", "repeatable": false, "default": 0, "description": "minimum number of cycles the front-end must spend in FE_WAIT_DEP"},
+      "min_overlap": {"type": "int", "repeatable": false, "default": 0, "description": "minimum number of cycles the GEMM and ATTN engines must both be non-idle (proves concurrent execution)"},
+      "region": {
+        "syntax": "0x<base>:<words>",
+        "repeatable": true,
+        "description": "expected output region: base byte address and 32-bit word count. expect.hex holds the golden words for every region in declaration order."
+      },
+      "watch": {
+        "syntax": "0x<base>:<words>:<after_token>:<this_token>",
+        "repeatable": true,
+        "description": "ordering constraint: no write may land in the region before completion token after_token retired, and this_token must retire strictly after after_token"
+      },
+      "forbid_region": {
+        "syntax": "0x<base>:<words>",
+        "repeatable": true,
+        "description": "region that must never receive a write"
+      }
+    }
+  },
+  "checks_performed": [
+    "expect_error / expect_error_code / expect_done_mask",
+    "expect_idle and expect_final_fe_state",
+    "every region= word equals expect.hex",
+    "every write address lies inside some region=",
+    "no write occurs after idle",
+    "no write lands inside any forbid_region=",
+    "for every watch=: no early write and the token ordering constraint",
+    "min_dep_stall cycles were spent in FE_WAIT_DEP",
+    "min_overlap cycles had both engines busy at the same time"
+  ]
+}
