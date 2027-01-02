@@ -52,14 +52,16 @@ jobs:
           chmod +x publish_gate/prepublish_gate.sh
           ./publish_gate/prepublish_gate.sh . --require-prototypes
 
-      - name: Run ISA v0.1 RTL lint and tests
+      - name: Run ISA prototype RTL lint and tests
         run: |
-          if [ ! -f isa_v01_rtl/Makefile ]; then
-            echo "isa_v01_rtl/Makefile is required for this workflow" >&2
-            exit 1
-          fi
-          make -C isa_v01_rtl lint
-          make -C isa_v01_rtl test
+          for dir in isa_v01_rtl isa_v02_rtl isa_v03_rtl; do
+            if [ ! -f "$dir/Makefile" ]; then
+              echo "$dir/Makefile is required for this workflow" >&2
+              exit 1
+            fi
+            make -C "$dir" lint
+            make -C "$dir" test
+          done
 
       - name: Upload gate report
         if: always()
